@@ -10,6 +10,20 @@ const acknowledgementSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const replySchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    userName: { type: String, default: '' },
+    userRole: { type: String, default: '' },
+    message: { type: String, required: true, trim: true, maxlength: 1500 },
+    mentions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    replyTo: { type: mongoose.Schema.Types.ObjectId, default: null },
+    replyToName: { type: String, default: '' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const announcementSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 160 },
@@ -36,6 +50,7 @@ const announcementSchema = new mongoose.Schema(
     postedByName: { type: String, trim: true, default: 'System Administrator' },
     postedByRole: { type: String, trim: true, default: 'admin' },
     acknowledgedBy: [acknowledgementSchema],
+    replies: [replySchema],
   },
   { timestamps: true }
 );

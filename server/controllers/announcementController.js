@@ -133,6 +133,7 @@ const getPortalAnnouncements = asyncHandler(async (req, res) => {
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
     .sort({ createdAt: -1 })
     .limit(100)
     .lean();
@@ -335,6 +336,120 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
+    .lean();
+
+  res.json(formatForUser(populated, req.user._id));
+});
+
+// ── GET /api/announcements/chat-staff ─────────────────────────────────
+// Lightweight active staff directory so any user can @mention colleagues in replies
+const getChatStaffDirectory = asyncHandler(async (req, res) => {
+  const users = await User.find({ isActive: { $ne: false } })
+    .select('_id name role department')
+    .sort({ name: 1 })
+    .lean();
+  res.json(users);
+});
+
+// ── POST /api/announcements/:id/reply ─────────────────────────────────
+const addAnnouncementReply = asyncHandler(async (req, res) => {
+  const { message, mentions = [], replyTo = null, replyToName = '' } = req.body;
+  const text = String(message || '').trim();
+  if (!text) {
+    res.status(400);
+    throw new Error('Reply message cannot be empty.');
+  }
+
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  if (!canUserSeeAnnouncement(doc, req.user)) {
+    res.status(403);
+    throw new Error('You do not have access to reply to this announcement.');
+  }
+
+  const cleanMentions = await resolveInlineMentions(text, mentions);
+  doc.replies = doc.replies || [];
+  doc.replies.push({
+    user: req.user._id,
+    userName: req.user.name || 'Staff',
+    userRole: req.user.role || '',
+    message: text,
+    mentions: cleanMentions,
+    replyTo: mongoose.Types.ObjectId.isValid(String(replyTo || '')) ? replyTo : null,
+    replyToName: String(replyToName || '').trim(),
+    createdAt: new Date(),
+  });
+  await doc.save();
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
+    .lean();
+
+  // Notify involved users (poster, previous repliers, targeted/mentioned staff) excluding self
+  const senderId = String(req.user._id);
+  const recipientSet = new Set();
+  if (doc.postedBy && String(doc.postedBy) !== senderId) recipientSet.add(String(doc.postedBy));
+  cleanMentions.forEach((id) => { if (String(id) !== senderId) recipientSet.add(String(id)); });
+  (doc.targetUsers || []).forEach((id) => { if (String(id) !== senderId) recipientSet.add(String(id)); });
+  (doc.mentions || []).forEach((id) => { if (String(id) !== senderId) recipientSet.add(String(id)); });
+  (doc.replies || []).forEach((r) => { if (r.user && String(r.user) !== senderId) recipientSet.add(String(r.user)); });
+
+  const targetUserIds = doc.audienceType === 'specific' || recipientSet.size > 0
+    ? Array.from(recipientSet)
+    : [];
+
+  if (doc.audienceType === 'all' || targetUserIds.length > 0) {
+    notify.push({
+      type: 'announcement',
+      title: `Reply on: ${doc.title}`,
+      message: `${req.user.name}: ${text.slice(0, 140)}`,
+      icon: '💬',
+      link: '/information-portal',
+      entityId: doc._id,
+      severity: 'info',
+      userId: req.user._id,
+      targetUserIds: doc.audienceType === 'all' && cleanMentions.length === 0 ? [] : targetUserIds,
+    });
+  }
+
+  res.status(201).json(formatForUser(populated, req.user._id));
+});
+
+// ── DELETE /api/announcements/:id/reply/:replyId ──────────────────────
+const deleteAnnouncementReply = asyncHandler(async (req, res) => {
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  const reply = (doc.replies || []).find((r) => String(r._id) === String(req.params.replyId));
+  if (!reply) {
+    res.status(404);
+    throw new Error('Reply not found.');
+  }
+
+  if (!isAdminOrDev(req.user) && String(reply.user) !== String(req.user._id)) {
+    res.status(403);
+    throw new Error('You can only delete your own reply.');
+  }
+
+  doc.replies = doc.replies.filter((r) => String(r._id) !== String(req.params.replyId));
+  await doc.save();
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
     .lean();
 
   res.json(formatForUser(populated, req.user._id));
@@ -390,10 +505,13 @@ const deleteAnnouncement = asyncHandler(async (req, res) => {
 
 module.exports = {
   getStaffOptions,
+  getChatStaffDirectory,
   getPortalAnnouncements,
   getPendingEnforcement,
   createAnnouncement,
   updateAnnouncement,
+  addAnnouncementReply,
+  deleteAnnouncementReply,
   acknowledgeAnnouncement,
   deleteAnnouncement,
 };

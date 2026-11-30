@@ -213,8 +213,8 @@ export default function InformationPortal() {
   const [acknowledgingId, setAcknowledgingId] = useState(null);
   const textareaRef = useRef(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const scope = canManage ? 'manage' : 'feed';
       const [annRes, staffRes] = await Promise.all([
@@ -224,17 +224,21 @@ export default function InformationPortal() {
       setAnnouncements(Array.isArray(annRes.data) ? annRes.data : []);
       setStaffList(Array.isArray(staffRes.data) ? staffRes.data : []);
     } catch {
-      setAnnouncements([]);
+      if (!silent) setAnnouncements([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [canManage]);
 
   useEffect(() => {
-    loadData();
-    const onRefresh = () => loadData();
+    loadData(false);
+    const timer = setInterval(() => loadData(true), 10000);
+    const onRefresh = () => loadData(true);
     window.addEventListener('announcements:refresh', onRefresh);
-    return () => window.removeEventListener('announcements:refresh', onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('announcements:refresh', onRefresh);
+    };
   }, [loadData]);
 
   // Stats
@@ -821,9 +825,14 @@ export default function InformationPortal() {
               announcement={ann}
               currentUserId={user?._id}
               canManage={canManage}
+              allowReply={true}
+              defaultRepliesOpen={(ann.replies || []).length > 0 || highlightId === String(ann._id)}
               highlighted={highlightId === String(ann._id)}
               onAcknowledge={handleAcknowledge}
               acknowledgingId={acknowledgingId}
+              onAnnouncementUpdated={(updated) => {
+                setAnnouncements((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
+              }}
               onEdit={canManage ? handleEdit : undefined}
               onDelete={canManage ? handleDelete : undefined}
               onToggleActive={canManage ? handleToggleActive : undefined}

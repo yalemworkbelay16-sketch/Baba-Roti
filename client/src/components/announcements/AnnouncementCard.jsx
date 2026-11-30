@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
+  MessageSquare, Send, CornerDownRight, X,
 } from 'lucide-react';
+import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
 
 export const PRIORITY_CONFIG = {
@@ -95,15 +97,26 @@ export default function AnnouncementCard({
   currentUserId,
   canManage = false,
   compact = false,
+  allowReply = false,
+  defaultRepliesOpen = false,
   highlighted = false,
   onAcknowledge,
   acknowledgingId = null,
+  onAnnouncementUpdated,
   onEdit,
   onDelete,
   onToggleActive,
   onTogglePin,
 }) {
   const [showReceipts, setShowReceipts] = useState(false);
+  const [repliesOpen, setRepliesOpen] = useState(defaultRepliesOpen);
+  const [replyText, setReplyText] = useState('');
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [replySending, setReplySending] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const [chatStaff, setChatStaff] = useState([]);
+  const [mentionQuery, setMentionQuery] = useState(null);
+  const replyInputRef = useRef(null);
 
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
   const PriorityIcon = cfg.icon;
@@ -130,11 +143,78 @@ export default function AnnouncementCard({
   const targets = announcement?.targetUsers || [];
   const mentions = announcement?.mentions || [];
   const receipts = announcement?.acknowledgedBy || [];
+  const replies = announcement?.replies || [];
+  const isPreview = announcement?._id === 'preview';
+
+  // Lazily load lightweight staff directory when reply chat opens for @mentions
+  useEffect(() => {
+    if (!repliesOpen || isPreview || chatStaff.length > 0) return;
+    api.get('/announcements/chat-staff')
+      .then((res) => setChatStaff(Array.isArray(res.data) ? res.data : []))
+      .catch(() => {});
+  }, [repliesOpen, isPreview, chatStaff.length]);
+
+  const handleReplyInputChange = (val) => {
+    setReplyText(val);
+    const pos = replyInputRef.current?.selectionStart ?? val.length;
+    const before = val.slice(0, pos);
+    const match = before.match(/(?:^|\s)@([A-Za-z0-9_ ]{0,25})$/);
+    setMentionQuery(match ? match[1].toLowerCase() : null);
+  };
+
+  const insertReplyMention = (staff) => {
+    const val = replyText;
+    const pos = replyInputRef.current?.selectionStart ?? val.length;
+    const before = val.slice(0, pos);
+    const after = val.slice(pos);
+    const replaced = before.replace(/@([A-Za-z0-9_ ]{0,25})$/, `@${staff.name} `);
+    setReplyText(`${replaced}${after}`);
+    setMentionQuery(null);
+    setTimeout(() => replyInputRef.current?.focus(), 0);
+  };
+
+  const mentionMatches =
+    mentionQuery !== null
+      ? chatStaff.filter((s) => s.name.toLowerCase().includes(mentionQuery)).slice(0, 5)
+      : [];
+
+  const handleSendReply = async (e) => {
+    e.preventDefault();
+    if (!replyText.trim() || isPreview) return;
+    setReplySending(true);
+    setReplyError('');
+    try {
+      const res = await api.post(`/announcements/${announcement._id}/reply`, {
+        message: replyText.trim(),
+        replyTo: replyingTo?._id || null,
+        replyToName: replyingTo?.userName || '',
+      });
+      setReplyText('');
+      setReplyingTo(null);
+      setMentionQuery(null);
+      if (onAnnouncementUpdated && res.data) onAnnouncementUpdated(res.data);
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } catch (err) {
+      setReplyError(err.response?.data?.message || 'Could not send reply.');
+    } finally {
+      setReplySending(false);
+    }
+  };
+
+  const handleDeleteReply = async (replyId) => {
+    try {
+      const res = await api.delete(`/announcements/${announcement._id}/reply/${replyId}`);
+      if (onAnnouncementUpdated && res.data) onAnnouncementUpdated(res.data);
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } catch {
+      // ignore
+    }
+  };
 
   return (
     <div
       className={`relative overflow-hidden rounded-2xl transition-all ${cfg.cardCls} ${
-        compact ? 'p-3.5 sm:p-4' : 'p-4 sm:p-5'
+        compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
       } ${announcement?.isActive === false ? 'opacity-65' : ''} ${
         highlighted ? 'ring-4 ring-blue-500/35' : ''
       }`}
@@ -142,12 +222,12 @@ export default function AnnouncementCard({
       {/* Left vertical accent bar */}
       <div className={`absolute inset-y-0 left-0 w-1.5 ${cfg.accentBarCls}`} />
 
-      <div className="pl-2 space-y-2.5">
+      <div className="pl-2 space-y-2">
         {/* Top Row: Icon + Title + Badges */}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
-              <PriorityIcon size={17} />
+            <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
+              <PriorityIcon size={compact ? 15 : 17} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -255,7 +335,7 @@ export default function AnnouncementCard({
         </div>
 
         {/* Message Body */}
-        <p className="whitespace-pre-wrap text-[13.5px] sm:text-sm leading-relaxed text-ink-800 dark:text-slate-100 font-medium">
+        <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px]' : 'text-[13.5px] sm:text-sm'}`}>
           {renderMessageWithMentions(announcement.message, mentions)}
         </p>
 
@@ -278,7 +358,7 @@ export default function AnnouncementCard({
           </div>
         )}
 
-        {/* Footer: Posted By + Timestamp + Acknowledge Button / Receipts */}
+        {/* Footer: Posted By + Timestamp + Replies Toggle + Acknowledge Button / Receipts */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-black/10 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1 font-semibold">
@@ -289,7 +369,23 @@ export default function AnnouncementCard({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {allowReply && !isPreview && (
+              <button
+                type="button"
+                onClick={() => setRepliesOpen((o) => !o)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  repliesOpen || replies.length > 0
+                    ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
+                    : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                }`}
+              >
+                <MessageSquare size={12} />
+                <span>Staff Chat ({replies.length})</span>
+                {repliesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              </button>
+            )}
+
             {canManage && (
               <button
                 type="button"
@@ -334,7 +430,7 @@ export default function AnnouncementCard({
 
         {/* Admin Read Receipts Drawer */}
         {canManage && showReceipts && (
-          <div className="mt-2 rounded-xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/25 p-2.5 text-xs">
+          <div className="mt-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/25 p-2.5 text-xs">
             <p className="font-bold text-ink-700 dark:text-slate-200 mb-1.5">
               Staff Acknowledgement Receipts ({receipts.length})
             </p>
@@ -354,6 +450,148 @@ export default function AnnouncementCard({
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* iTop-Style Staff Discussion / Reply Chat Thread */}
+        {allowReply && repliesOpen && !isPreview && (
+          <div className="mt-2 rounded-2xl border border-black/10 dark:border-white/15 bg-white/85 dark:bg-[#07122c]/90 p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                <MessageSquare size={12} /> Staff Chat Thread · Live Updates (10s)
+              </span>
+              <span className="text-[10.5px] text-ink-400">{replies.length} message(s)</span>
+            </div>
+
+            {/* Replies List */}
+            {replies.length === 0 ? (
+              <p className="text-[11.5px] text-ink-400 dark:text-slate-400 py-1">
+                No replies yet — start the conversation or type <code>@</code> to mention a colleague.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {replies.map((rep) => {
+                  const isOwn = String(rep.user?._id || rep.user) === uid;
+                  return (
+                    <div
+                      key={rep._id}
+                      className={`rounded-xl border p-2.5 text-xs ${
+                        isOwn
+                          ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40'
+                          : 'border-ink-100 dark:border-[#1c3266] bg-ink-50/60 dark:bg-[#0a183b]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
+                            {(rep.userName?.[0] || 'S').toUpperCase()}
+                          </span>
+                          <strong className="text-ink-900 dark:text-white truncate">
+                            {rep.userName || 'Staff'}
+                          </strong>
+                          {rep.userRole && (
+                            <span className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-ink-500 dark:text-slate-300">
+                              {rep.userRole}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-ink-400">
+                            · {formatAnnouncementTimestamp(rep.createdAt)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyingTo(rep);
+                              if (!replyText.toLowerCase().includes(`@${String(rep.userName || '').toLowerCase()}`)) {
+                                setReplyText((prev) => `@${rep.userName} ${prev}`);
+                              }
+                              setTimeout(() => replyInputRef.current?.focus(), 0);
+                            }}
+                            className="rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-white/10"
+                          >
+                            Reply
+                          </button>
+                          {(isOwn || canManage) && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReply(rep._id)}
+                              className="rounded p-1 text-rose-500 hover:bg-rose-100/70 dark:hover:bg-rose-950/50"
+                              title="Delete reply"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {rep.replyToName && (
+                        <div className="mt-1 inline-flex items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-ink-500 dark:text-slate-400">
+                          <CornerDownRight size={10} /> Replying to <strong>{rep.replyToName}</strong>
+                        </div>
+                      )}
+
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-ink-800 dark:text-slate-100 leading-relaxed">
+                        {renderMessageWithMentions(rep.message, rep.mentions || [])}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Reply Composer */}
+            <form onSubmit={handleSendReply} className="relative space-y-1.5 pt-1">
+              {replyingTo && (
+                <div className="flex items-center justify-between rounded-lg bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 text-[11px] text-blue-700 dark:text-blue-200">
+                  <span className="inline-flex items-center gap-1">
+                    <CornerDownRight size={11} /> Replying to <strong>{replyingTo.userName}</strong>
+                  </span>
+                  <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-rose-600">
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
+
+              {replyError && (
+                <p className="text-[11px] font-semibold text-rose-600">{replyError}</p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <input
+                  ref={replyInputRef}
+                  value={replyText}
+                  onChange={(e) => handleReplyInputChange(e.target.value)}
+                  placeholder="Write a reply to chat with team… (type @ to mention)"
+                  className="flex-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-blue-500"
+                />
+                <button
+                  type="submit"
+                  disabled={replySending || !replyText.trim()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
+                >
+                  <Send size={12} />
+                  <span className="hidden sm:inline">{replySending ? 'Sending…' : 'Send'}</span>
+                </button>
+              </div>
+
+              {mentionMatches.length > 0 && (
+                <div className="absolute bottom-10 left-0 z-30 w-64 rounded-xl border border-blue-200 dark:border-[#24448a] bg-white dark:bg-[#091638] shadow-xl p-1 space-y-0.5">
+                  {mentionMatches.map((s) => (
+                    <button
+                      key={s._id}
+                      type="button"
+                      onClick={() => insertReplyMention(s)}
+                      className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-950/60"
+                    >
+                      <span className="font-bold text-ink-800 dark:text-white">@{s.name}</span>
+                      <span className="text-[10px] text-ink-400">{s.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </form>
           </div>
         )}
       </div>

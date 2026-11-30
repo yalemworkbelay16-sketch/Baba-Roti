@@ -1605,11 +1605,16 @@ const NotificationBell = () => {
     } catch { /* silent */ }
   }, [isAllowedForRole]);
 
-  // Poll every 30 seconds
+  // Poll every 10 seconds for live alerts and announcements
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchNotifications, 10000);
+    const onRefresh = () => fetchNotifications();
+    window.addEventListener('announcements:refresh', onRefresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('announcements:refresh', onRefresh);
+    };
   }, [fetchNotifications]);
 
   // Close on outside click

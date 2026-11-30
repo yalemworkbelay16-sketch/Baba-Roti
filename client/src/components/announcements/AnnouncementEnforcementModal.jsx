@@ -55,10 +55,10 @@ export default function AnnouncementEnforcementModal() {
     }
   }, [user?._id, fetchPending]);
 
-  // Poll every 30s + listen to manual refresh events from InformationPortal / Topbar
+  // Poll every 10 seconds + listen to manual refresh events from InformationPortal / Topbar
   useEffect(() => {
     if (!user?._id) return;
-    const timer = setInterval(fetchPending, 30000);
+    const timer = setInterval(fetchPending, 10000);
     const handleRefresh = () => fetchPending();
     window.addEventListener('announcements:refresh', handleRefresh);
     return () => {
