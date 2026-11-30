@@ -35,7 +35,8 @@ function canUserSeeAnnouncement(doc, user) {
   const uid = String(user._id);
   const inTargets = (doc.targetUsers || []).some((u) => String(u?._id || u) === uid);
   const inMentions = (doc.mentions || []).some((u) => String(u?._id || u) === uid);
-  return inTargets || inMentions;
+  const inHonorees = (doc.honorees || []).some((u) => String(u?._id || u) === uid);
+  return inTargets || inMentions || inHonorees;
 }
 
 function sortAnnouncements(list) {
@@ -53,6 +54,7 @@ function formatForUser(doc, userId) {
     isAcknowledged: Boolean(ackEntry),
     acknowledgedAt: ackEntry?.at || null,
     isMentioned: (obj.mentions || []).some((u) => String(u?._id || u) === uid),
+    isHonoree: (obj.honorees || []).some((u) => String(u?._id || u) === uid),
     isTargeted:
       obj.audienceType === 'specific' &&
       (obj.targetUsers || []).some((u) => String(u?._id || u) === uid),
@@ -143,6 +145,7 @@ const getPortalAnnouncements = asyncHandler(async (req, res) => {
   const docs = await Announcement.find(query)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .sort({ createdAt: -1 })
@@ -167,6 +170,7 @@ const getPendingEnforcement = asyncHandler(async (req, res) => {
   })
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .sort({ createdAt: -1 })
     .limit(30)
@@ -178,7 +182,8 @@ const getPendingEnforcement = asyncHandler(async (req, res) => {
     const uid = String(userId);
     const inTargets = (d.targetUsers || []).some((u) => String(u?._id || u) === uid);
     const inMentions = (d.mentions || []).some((u) => String(u?._id || u) === uid);
-    return inTargets || inMentions;
+    const inHonorees = (d.honorees || []).some((u) => String(u?._id || u) === uid);
+    return inTargets || inMentions || inHonorees;
   });
 
   const sorted = sortAnnouncements(visible).map((d) => formatForUser(d, userId));
@@ -196,6 +201,9 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     title,
     message,
     priority = 'normal',
+    category = 'notice',
+    awardBadge = '',
+    honorees = [],
     audienceType = 'all',
     targetUsers = [],
     mentions = [],
@@ -212,13 +220,20 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     throw new Error('Announcement title and message are required.');
   }
 
+  const normalizedCategory = category === 'appreciation' ? 'appreciation' : 'notice';
   const normalizedPriority = ['urgent', 'medium', 'normal'].includes(priority) ? priority : 'normal';
   const normalizedAudience = audienceType === 'specific' ? 'specific' : 'all';
+  const cleanHonorees = sanitizeIdArray(honorees);
   const cleanTargets = normalizedAudience === 'specific' ? sanitizeIdArray(targetUsers) : [];
   const cleanMentions = await resolveInlineMentions(message, mentions);
   const cleanAttachments = formatAttachmentsList(attachments);
 
-  if (normalizedAudience === 'specific' && cleanTargets.length === 0 && cleanMentions.length === 0) {
+  if (normalizedCategory === 'appreciation' && cleanHonorees.length === 0 && cleanMentions.length === 0 && cleanTargets.length === 0) {
+    res.status(400);
+    throw new Error('Please select at least one employee to appreciate.');
+  }
+
+  if (normalizedAudience === 'specific' && cleanTargets.length === 0 && cleanMentions.length === 0 && cleanHonorees.length === 0) {
     res.status(400);
     throw new Error('Please select at least one staff member when sending to specific staff.');
   }
@@ -234,6 +249,9 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     title: String(title).trim(),
     message: String(message).trim(),
     priority: normalizedPriority,
+    category: normalizedCategory,
+    awardBadge: String(awardBadge || '').trim(),
+    honorees: cleanHonorees,
     audienceType: normalizedAudience,
     targetUsers: cleanTargets,
     mentions: cleanMentions,
@@ -253,22 +271,28 @@ const createAnnouncement = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .lean();
 
-  // Push in-app Notification so Topbar bell lights up for targeted users (or all staff)
+  // Push in-app Notification so Topbar bell lights up for targeted/honored users (or all staff)
   const recipientSet = new Set([
     ...cleanTargets.map((id) => String(id)),
     ...cleanMentions.map((id) => String(id)),
+    ...cleanHonorees.map((id) => String(id)),
   ]);
   const targetUserIds = normalizedAudience === 'specific' ? Array.from(recipientSet) : [];
   const severity =
     normalizedPriority === 'urgent' ? 'error' : normalizedPriority === 'medium' ? 'warning' : 'success';
-  const icon = normalizedPriority === 'urgent' ? '🚨' : normalizedPriority === 'medium' ? '📢' : '💬';
+  const icon = normalizedCategory === 'appreciation'
+    ? '🏆'
+    : (normalizedPriority === 'urgent' ? '🚨' : normalizedPriority === 'medium' ? '📢' : '💬');
 
   notify.push({
     type: 'announcement',
-    title: `${normalizedPriority === 'urgent' ? 'URGENT: ' : ''}${populated.title}`,
+    title: normalizedCategory === 'appreciation'
+      ? `🏆 ${populated.title}`
+      : `${normalizedPriority === 'urgent' ? 'URGENT: ' : ''}${populated.title}`,
     message: populated.message.slice(0, 180),
     icon,
     link: '/information-portal',
@@ -324,6 +348,9 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
     title,
     message,
     priority,
+    category,
+    awardBadge,
+    honorees,
     audienceType,
     targetUsers,
     mentions,
@@ -339,6 +366,9 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
   if (title !== undefined) doc.title = String(title).trim();
   if (message !== undefined) doc.message = String(message).trim();
   if (['urgent', 'medium', 'normal'].includes(priority)) doc.priority = priority;
+  if (['notice', 'appreciation'].includes(category)) doc.category = category;
+  if (awardBadge !== undefined) doc.awardBadge = String(awardBadge).trim();
+  if (honorees !== undefined) doc.honorees = sanitizeIdArray(honorees);
   if (['all', 'specific'].includes(audienceType)) doc.audienceType = audienceType;
   if (targetUsers !== undefined) {
     doc.targetUsers = doc.audienceType === 'specific' ? sanitizeIdArray(targetUsers) : [];
@@ -363,6 +393,7 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .lean();
@@ -419,6 +450,7 @@ const addAnnouncementReply = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .lean();
@@ -491,6 +523,7 @@ const deleteAnnouncementReply = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .lean();
@@ -541,6 +574,7 @@ const toggleAnnouncementReaction = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .lean();
@@ -605,6 +639,7 @@ const forwardAnnouncement = asyncHandler(async (req, res) => {
   const populated = await Announcement.findById(doc._id)
     .populate('targetUsers', 'name role department avatar')
     .populate('mentions', 'name role department avatar')
+    .populate('honorees', 'name role department avatar')
     .populate('postedBy', 'name role avatar')
     .populate('replies.mentions', 'name role')
     .lean();
@@ -637,7 +672,7 @@ const forwardAnnouncement = asyncHandler(async (req, res) => {
       description: `${req.user.name} forwarded "${doc.title}" to ${recipientNames.join(', ')}`,
       status: 'success',
     });
-  } catch (_) {}
+  } catch (_) { }
 
   const out = formatForUser(populated, req.user._id);
   out.telegramSent = tgResult?.sent || 0;

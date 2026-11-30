@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Megaphone, Plus, Search, Users, UserCheck, AtSign, AlertOctagon,
   AlertTriangle, CheckCircle2, ShieldAlert, Pin, Calendar, X, Send, Sparkles,
-  ChevronDown, Check,
+  ChevronDown, Check, Award, Star,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -32,10 +32,58 @@ const DAILY_TEMPLATES = [
   },
 ];
 
-const emptyDraft = () => ({
+const AWARD_BADGES = [
+  '⭐ System Master',
+  '🚀 Fast Learner',
+  '🤝 Team Star',
+  '💎 Top Accuracy',
+  '🌟 Employee of the Day',
+];
+
+const APPRECIATION_TEMPLATES = [
+  {
+    label: '🌟 System Mastery',
+    badge: '⭐ System Master',
+    build: (names) => ({
+      title: `Certificate of Appreciation — Congratulations ${names}!`,
+      message:
+        `Dear ${names},\n\n` +
+        `Congratulations! Management and the Baba Roti IT Support Team sincerely appreciate how quickly and accurately you have learned and mastered the **Baba Roti Stock & POS System**.\n\n` +
+        `Your dedication to completing daily workflows properly, keeping records accurate, and helping colleagues succeed makes a real difference across our whole team.\n\n` +
+        `**Keep up the outstanding work — you are setting a great example for everyone!**`,
+    }),
+  },
+  {
+    label: '🤝 Teamwork & Support',
+    badge: '🤝 Team Star',
+    build: (names) => ({
+      title: `Team Appreciation Award — Thank You ${names}!`,
+      message:
+        `Dear ${names},\n\n` +
+        `Thank you for your positive attitude, teamwork, and willingness to support your colleagues in using the system smoothly every day.\n\n` +
+        `**Together we grow stronger and deliver the best service for our guests!**`,
+    }),
+  },
+  {
+    label: '🚀 Fast Learner',
+    badge: '🚀 Fast Learner',
+    build: (names) => ({
+      title: `Fast Learner Recognition — Well Done ${names}!`,
+      message:
+        `Dear ${names},\n\n` +
+        `We are proud of how fast you understood your role in the system and started working independently with confidence and accuracy.\n\n` +
+        `**Keep learning, keep improving, and keep shining!**`,
+    }),
+  },
+];
+
+const emptyDraft = (category = 'notice') => ({
   title: '',
   message: '',
   priority: 'normal',
+  category,
+  awardBadge: category === 'appreciation' ? '⭐ System Master' : '',
+  honorees: [],
   audienceType: 'all',
   targetUsers: [],
   mentions: [],
@@ -246,11 +294,12 @@ export default function InformationPortal() {
   // Stats
   const stats = useMemo(() => {
     const active = announcements.filter((a) => a.isActive !== false);
-    const urgent = active.filter((a) => a.priority === 'urgent').length;
-    const medium = active.filter((a) => a.priority === 'medium').length;
-    const normal = active.filter((a) => a.priority === 'normal').length;
+    const urgent = active.filter((a) => a.priority === 'urgent' && a.category !== 'appreciation').length;
+    const medium = active.filter((a) => a.priority === 'medium' && a.category !== 'appreciation').length;
+    const normal = active.filter((a) => a.priority === 'normal' && a.category !== 'appreciation').length;
+    const appreciation = active.filter((a) => a.category === 'appreciation').length;
     const unread = active.filter((a) => !a.isAcknowledged).length;
-    return { total: active.length, urgent, medium, normal, unread };
+    return { total: active.length, urgent, medium, normal, appreciation, unread };
   }, [announcements]);
 
   // Filtered list
@@ -260,26 +309,56 @@ export default function InformationPortal() {
         if (a.isActive !== false) return false;
       } else {
         if (a.isActive === false) return false;
-        if (priorityFilter === 'mentioned') {
-          if (!a.isMentioned && !a.isTargeted) return false;
+        if (priorityFilter === 'appreciation') {
+          if (a.category !== 'appreciation') return false;
+        } else if (priorityFilter === 'mentioned') {
+          if (!a.isMentioned && !a.isTargeted && !a.isHonoree) return false;
         } else if (priorityFilter !== 'all' && a.priority !== priorityFilter) {
           return false;
         }
       }
       if (search.trim()) {
         const q = search.toLowerCase();
-        const hay = `${a.title || ''} ${a.message || ''} ${a.postedByName || ''}`.toLowerCase();
+        const hay = `${a.title || ''} ${a.message || ''} ${a.postedByName || ''} ${a.awardBadge || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [announcements, priorityFilter, search]);
 
-  const openNewComposer = () => {
+  const openNewComposer = (category = 'notice') => {
     setEditingId(null);
-    setDraft(emptyDraft());
+    setDraft(emptyDraft(category));
     setError('');
     setComposerOpen(true);
+  };
+
+  const applyAppreciationForHonorees = (honoreeIds, tplIndex = 0, currentDraft) => {
+    const chosen = staffList.filter((s) => honoreeIds.includes(String(s._id)));
+    const namesText = chosen.length
+      ? chosen.map((s) => `@${s.name}`).join(', ')
+      : 'Team Star';
+    const tpl = APPRECIATION_TEMPLATES[tplIndex] || APPRECIATION_TEMPLATES[0];
+    const built = tpl.build(namesText);
+    return {
+      ...currentDraft,
+      category: 'appreciation',
+      priority: 'normal',
+      awardBadge: currentDraft.awardBadge || tpl.badge,
+      honorees: honoreeIds,
+      mentions: Array.from(new Set([...(currentDraft.mentions || []), ...honoreeIds])),
+      title: built.title,
+      message: built.message,
+    };
+  };
+
+  const toggleHonoreeUser = (staff) => {
+    const id = String(staff._id);
+    setDraft((d) => {
+      const exists = (d.honorees || []).includes(id);
+      const nextHonorees = exists ? d.honorees.filter((x) => x !== id) : [...(d.honorees || []), id];
+      return applyAppreciationForHonorees(nextHonorees, 0, d);
+    });
   };
 
   const handleEdit = (ann) => {
@@ -288,6 +367,9 @@ export default function InformationPortal() {
       title: ann.title || '',
       message: ann.message || '',
       priority: ann.priority || 'normal',
+      category: ann.category || 'notice',
+      awardBadge: ann.awardBadge || '',
+      honorees: (ann.honorees || []).map((u) => String(u._id || u)),
       audienceType: ann.audienceType || 'all',
       targetUsers: (ann.targetUsers || []).map((u) => String(u._id || u)),
       mentions: (ann.mentions || []).map((u) => String(u._id || u)),
@@ -361,7 +443,11 @@ export default function InformationPortal() {
       setError('Title and message are required.');
       return;
     }
-    if (draft.audienceType === 'specific' && draft.targetUsers.length === 0 && draft.mentions.length === 0) {
+    if (draft.category === 'appreciation' && (draft.honorees || []).length === 0 && draft.mentions.length === 0) {
+      setError('Please select at least 1 employee to appreciate.');
+      return;
+    }
+    if (draft.audienceType === 'specific' && draft.targetUsers.length === 0 && draft.mentions.length === 0 && (draft.honorees || []).length === 0) {
       setError('Select at least 1 staff member when posting to specific staff.');
       return;
     }
@@ -421,6 +507,7 @@ export default function InformationPortal() {
 
   const previewTargetUsers = staffList.filter((s) => draft.targetUsers.includes(String(s._id)));
   const previewMentions = staffList.filter((s) => draft.mentions.includes(String(s._id)));
+  const previewHonorees = staffList.filter((s) => (draft.honorees || []).includes(String(s._id)));
 
   return (
     <div className="space-y-5 pb-8">
@@ -450,20 +537,30 @@ export default function InformationPortal() {
           </div>
 
           {canManage && (
-            <button
-              type="button"
-              onClick={() => (composerOpen && !editingId ? setComposerOpen(false) : openNewComposer())}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white text-blue-900 hover:bg-blue-50 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
-            >
-              {composerOpen && !editingId ? <X size={16} /> : <Plus size={16} />}
-              <span>{composerOpen && !editingId ? 'Close Composer' : 'Post Announcement'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => openNewComposer('appreciation')}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-amber-950 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+              >
+                <Award size={16} />
+                <span>Send Appreciation</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => (composerOpen && !editingId && draft.category === 'notice' ? setComposerOpen(false) : openNewComposer('notice'))}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white text-blue-900 hover:bg-blue-50 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+              >
+                {composerOpen && !editingId && draft.category === 'notice' ? <X size={16} /> : <Plus size={16} />}
+                <span>{composerOpen && !editingId && draft.category === 'notice' ? 'Close Composer' : 'Post Announcement'}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
 
       {/* ── KPI Summary Pills ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div className="rounded-2xl border-2 border-red-400/70 bg-red-50/70 dark:bg-[#1a0b12] p-3.5">
           <div className="flex items-center justify-between text-xs font-bold text-red-700 dark:text-red-300">
             <span>Urgent Alerts</span>
@@ -485,7 +582,14 @@ export default function InformationPortal() {
           </div>
           <p className="mt-1.5 text-2xl font-black text-emerald-900 dark:text-emerald-100">{stats.normal}</p>
         </div>
-        <div className="rounded-2xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] p-3.5">
+        <div className="rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-[#261a05] dark:to-[#181506] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300">
+            <span>Appreciations</span>
+            <Award size={15} />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-amber-950 dark:text-amber-100">{stats.appreciation}</p>
+        </div>
+        <div className="col-span-2 sm:col-span-1 rounded-2xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] p-3.5">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 dark:text-slate-300">
             <span>Needs Read</span>
             <ShieldAlert size={15} className="text-blue-600" />
@@ -494,38 +598,76 @@ export default function InformationPortal() {
         </div>
       </div>
 
-      {/* ── Admin / SysDev Announcement Composer ── */}
+      {/* ── Admin / SysDev Announcement & Appreciation Composer ── */}
       {canManage && composerOpen && (
         <form
           onSubmit={handleSave}
-          className="rounded-3xl border border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e] p-5 shadow-soft space-y-4"
+          className={`rounded-3xl border p-5 shadow-soft space-y-4 ${
+            draft.category === 'appreciation'
+              ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50/60 via-white to-yellow-50/40 dark:from-[#1f1606] dark:via-[#08132e] dark:to-[#08132e]'
+              : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
+          }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-100 dark:border-[#1b2f5e]">
-            <div className="flex items-center gap-2">
-              <Sparkles size={17} className="text-blue-600" />
-              <h2 className="text-base font-extrabold text-ink-900 dark:text-white">
-                {editingId ? 'Edit Daily Announcement' : 'Compose Daily Announcement'}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0b183d] p-0.5 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => ({ ...d, category: 'notice', honorees: [] }))}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    draft.category !== 'appreciation' ? 'bg-blue-600 text-white shadow-xs' : 'text-ink-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Megaphone size={13} /> Daily Notice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], 0, d))}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    draft.category === 'appreciation' ? 'bg-amber-500 text-amber-950 shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Award size={13} /> Staff Appreciation
+                </button>
+              </div>
+              <h2 className="text-sm sm:text-base font-extrabold text-ink-900 dark:text-white">
+                {editingId
+                  ? (draft.category === 'appreciation' ? 'Edit Appreciation Award' : 'Edit Daily Announcement')
+                  : (draft.category === 'appreciation' ? 'Prepare Staff Appreciation Award' : 'Compose Daily Announcement')}
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {DAILY_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  onClick={() =>
-                    setDraft((d) => ({
-                      ...d,
-                      title: tpl.title,
-                      message: tpl.message,
-                      priority: tpl.priority,
-                      requireAcknowledge: tpl.priority === 'urgent',
-                    }))
-                  }
-                  className="rounded-lg border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0d1c45] px-2.5 py-1 text-[11px] font-semibold text-ink-700 dark:text-slate-200 hover:bg-blue-50 hover:text-blue-700 transition"
-                >
-                  {tpl.label}
-                </button>
-              ))}
+              {draft.category === 'appreciation' ? (
+                APPRECIATION_TEMPLATES.map((tpl, idx) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], idx, d))}
+                    className="rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 transition"
+                  >
+                    {tpl.label}
+                  </button>
+                ))
+              ) : (
+                DAILY_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        title: tpl.title,
+                        message: tpl.message,
+                        priority: tpl.priority,
+                        requireAcknowledge: tpl.priority === 'urgent',
+                      }))
+                    }
+                    className="rounded-lg border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0d1c45] px-2.5 py-1 text-[11px] font-semibold text-ink-700 dark:text-slate-200 hover:bg-blue-50 hover:text-blue-700 transition"
+                  >
+                    {tpl.label}
+                  </button>
+                ))
+              )}
             </div>
           </div>
 
@@ -535,49 +677,90 @@ export default function InformationPortal() {
             </div>
           )}
 
-          {/* Priority Level Cards */}
-          <div>
-            <label className="mb-1.5 block text-xs font-bold text-ink-600 dark:text-slate-300">
-              Priority &amp; Border Style *
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {[
-                { key: 'urgent', title: 'Urgent Alert', desc: 'Red border + Login enforcement', active: 'border-2 border-red-500 bg-red-50 dark:bg-[#1f0b12] text-red-800 dark:text-red-200' },
-                { key: 'medium', title: 'Medium Notice', desc: 'Yellow border + Highlighted', active: 'border-2 border-amber-400 bg-amber-50 dark:bg-[#1b1507] text-amber-900 dark:text-amber-200' },
-                { key: 'normal', title: 'Normal Update', desc: 'Green border + Daily brief', active: 'border-2 border-emerald-500 bg-emerald-50 dark:bg-[#071a13] text-emerald-900 dark:text-emerald-200' },
-              ].map((opt) => {
-                const cfg = PRIORITY_CONFIG[opt.key];
-                const Icon = cfg.icon;
-                const selected = draft.priority === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() =>
-                      setDraft((d) => ({
-                        ...d,
-                        priority: opt.key,
-                        requireAcknowledge: opt.key === 'urgent' ? true : d.requireAcknowledge,
-                      }))
-                    }
-                    className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
-                      selected
-                        ? opt.active
-                        : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
-                    }`}
-                  >
-                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
-                      <Icon size={16} />
-                    </span>
-                    <div>
-                      <p className="text-xs font-extrabold">{opt.title}</p>
-                      <p className="text-[10.5px] opacity-80">{opt.desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
+          {/* Appreciation Honoree Picker + Award Badge (shown in Appreciation Mode) */}
+          {draft.category === 'appreciation' ? (
+            <div className="rounded-2xl border-2 border-amber-300/80 dark:border-amber-500/40 bg-amber-50/60 dark:bg-[#1a1306] p-4 space-y-3">
+              <StaffMultiSelectDropdown
+                label="Select Employee(s) to Appreciate *"
+                icon={Award}
+                placeholder="Click & select staff member(s) who mastered the system…"
+                staffList={staffList}
+                selectedIds={draft.honorees || []}
+                onToggle={(s) => toggleHonoreeUser(s)}
+                onClear={() => setDraft((d) => applyAppreciationForHonorees([], 0, d))}
+                accentCls="border-amber-300 dark:border-amber-500/50 focus:border-amber-500"
+                chipCls="border-amber-400 bg-amber-400 text-amber-950 font-bold"
+              />
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <Star size={13} /> Recognition Badge
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {AWARD_BADGES.map((badge) => {
+                    const active = draft.awardBadge === badge;
+                    return (
+                      <button
+                        key={badge}
+                        type="button"
+                        onClick={() => setDraft((d) => ({ ...d, awardBadge: badge }))}
+                        className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+                          active
+                            ? 'border-amber-500 bg-amber-500 text-amber-950 shadow-2xs'
+                            : 'border-amber-300/70 dark:border-amber-500/40 bg-white dark:bg-[#0b183d] text-amber-800 dark:text-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        {badge}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            /* Priority Level Cards (Notice Mode) */
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-ink-600 dark:text-slate-300">
+                Priority &amp; Border Style *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {[
+                  { key: 'urgent', title: 'Urgent Alert', desc: 'Red border + Login enforcement', active: 'border-2 border-red-500 bg-red-50 dark:bg-[#1f0b12] text-red-800 dark:text-red-200' },
+                  { key: 'medium', title: 'Medium Notice', desc: 'Yellow border + Highlighted', active: 'border-2 border-amber-400 bg-amber-50 dark:bg-[#1b1507] text-amber-900 dark:text-amber-200' },
+                  { key: 'normal', title: 'Normal Update', desc: 'Green border + Daily brief', active: 'border-2 border-emerald-500 bg-emerald-50 dark:bg-[#071a13] text-emerald-900 dark:text-emerald-200' },
+                ].map((opt) => {
+                  const cfg = PRIORITY_CONFIG[opt.key];
+                  const Icon = cfg.icon;
+                  const selected = draft.priority === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          priority: opt.key,
+                          requireAcknowledge: opt.key === 'urgent' ? true : d.requireAcknowledge,
+                        }))
+                      }
+                      className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+                        selected
+                          ? opt.active
+                          : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
+                      }`}
+                    >
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
+                        <Icon size={16} />
+                      </span>
+                      <div>
+                        <p className="text-xs font-extrabold">{opt.title}</p>
+                        <p className="text-[10.5px] opacity-80">{opt.desc}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Title + Date */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -745,6 +928,9 @@ export default function InformationPortal() {
                   title: draft.title || 'Preview Title',
                   message: draft.message || 'Announcement message preview…',
                   priority: draft.priority,
+                  category: draft.category,
+                  awardBadge: draft.awardBadge,
+                  honorees: previewHonorees,
                   audienceType: draft.audienceType,
                   targetUsers: previewTargetUsers,
                   mentions: previewMentions,
@@ -783,6 +969,7 @@ export default function InformationPortal() {
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { key: 'all', label: 'All Active' },
+            { key: 'appreciation', label: '🏆 Appreciations' },
             { key: 'urgent', label: '🔴 Urgent' },
             { key: 'medium', label: '🟡 Medium' },
             { key: 'normal', label: '🟢 Normal' },

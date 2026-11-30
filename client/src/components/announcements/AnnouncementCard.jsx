@@ -3,6 +3,7 @@ import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
   MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
+  Award, Star,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
@@ -136,8 +137,22 @@ export default function AnnouncementCard({
   const replyFileRef = useRef(null);
   const reactBoxRef = useRef(null);
 
+  const isAppreciation = announcement?.category === 'appreciation';
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
-  const PriorityIcon = cfg.icon;
+  const PriorityIcon = isAppreciation ? Award : cfg.icon;
+  const cardThemeCls = isAppreciation
+    ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50/75 to-emerald-50/55 dark:from-[#261a05] dark:via-[#12162e] dark:to-[#061c17] shadow-[0_8px_28px_-6px_rgba(245,158,11,0.38)]'
+    : cfg.cardCls;
+  const accentBarCls = isAppreciation
+    ? 'bg-gradient-to-b from-amber-400 via-yellow-500 to-emerald-500'
+    : cfg.accentBarCls;
+  const iconBgCls = isAppreciation
+    ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-sm'
+    : cfg.iconBgCls;
+  const titleCls = isAppreciation
+    ? 'text-amber-950 dark:text-amber-100'
+    : cfg.titleCls;
+
   const uid = String(currentUserId || '');
   const isAck = Boolean(
     announcement?.isAcknowledged ||
@@ -146,6 +161,10 @@ export default function AnnouncementCard({
   const isMentionedMe = Boolean(
     announcement?.isMentioned ||
     (announcement?.mentions || []).some((m) => String(m?._id || m) === uid)
+  );
+  const isHonoreeMe = Boolean(
+    announcement?.isHonoree ||
+    (announcement?.honorees || []).some((h) => String(h?._id || h) === uid)
   );
   const isTargetedMe = Boolean(
     announcement?.isTargeted ||
@@ -160,6 +179,7 @@ export default function AnnouncementCard({
 
   const targets = announcement?.targetUsers || [];
   const mentions = announcement?.mentions || [];
+  const honorees = announcement?.honorees || [];
   const receipts = announcement?.acknowledgedBy || [];
   const reactions = announcement?.reactions || [];
   const forwards = announcement?.forwards || [];
@@ -334,23 +354,23 @@ export default function AnnouncementCard({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl transition-all ${cfg.cardCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
+      className={`relative overflow-hidden rounded-2xl transition-all ${cardThemeCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
         } ${announcement?.isActive === false ? 'opacity-65' : ''} ${highlighted ? 'ring-4 ring-blue-500/35' : ''
         }`}
     >
       {/* Left vertical accent bar */}
-      <div className={`absolute inset-y-0 left-0 w-1.5 ${cfg.accentBarCls}`} />
+      <div className={`absolute inset-y-0 left-0 w-1.5 ${accentBarCls}`} />
 
       <div className="pl-2 space-y-2">
         {/* Top Row: Icon + Title + Badges */}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
+            <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${iconBgCls}`}>
               <PriorityIcon size={compact ? 15 : 17} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className={`text-sm sm:text-[15px] font-extrabold tracking-tight ${cfg.titleCls}`}>
+                <h3 className={`text-sm sm:text-[15px] font-extrabold tracking-tight ${titleCls}`}>
                   {announcement.title}
                 </h3>
                 {announcement.pinned && (
@@ -367,10 +387,17 @@ export default function AnnouncementCard({
 
               {/* Meta tags row */}
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
-                  {cfg.label}
-                </span>
+                {isAppreciation ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-950 shadow-2xs">
+                    <Award size={11} />
+                    {announcement.awardBadge || 'Staff Appreciation'}
+                  </span>
+                ) : (
+                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
+                    {cfg.label}
+                  </span>
+                )}
 
                 {announcement.audienceType === 'all' ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
@@ -386,6 +413,12 @@ export default function AnnouncementCard({
                 {needsAck && !isAck && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 dark:border-rose-500/50 bg-rose-100/90 dark:bg-rose-950/70 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">
                     <ShieldAlert size={10} /> Acknowledgement Required
+                  </span>
+                )}
+
+                {isHonoreeMe && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                    <Star size={10} /> Recognizing You!
                   </span>
                 )}
 
@@ -457,6 +490,27 @@ export default function AnnouncementCard({
             </div>
           )}
         </div>
+
+        {/* Recognized Staff Spotlight Banner (Appreciation Award) */}
+        {isAppreciation && honorees.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/80 dark:border-amber-500/40 bg-white/80 dark:bg-[#1a1306]/80 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+              <Star size={12} className="fill-amber-400 text-amber-500" /> Honoring:
+            </span>
+            {honorees.map((h) => (
+              <div
+                key={h._id || h.name}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-0.5 text-xs font-extrabold text-amber-950 dark:text-amber-100"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-white">
+                  {(h.name?.[0] || '★').toUpperCase()}
+                </span>
+                <span>{h.name}</span>
+                {h.role && <span className="text-[10px] font-semibold opacity-75">({h.role})</span>}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Message Body */}
         <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px] line-clamp-3' : 'text-[13.5px] sm:text-sm'}`}>

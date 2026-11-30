@@ -1577,14 +1577,18 @@ async function notifyAnnouncementRecipientsTelegram({
       : [];
     const empMap = new Map(employees.map((e) => [String(e._id), e]));
 
-    const priorityMeta = {
-      urgent: { icon: '🔴', label: 'URGENT' },
-      medium: { icon: '🟡', label: 'MEDIUM' },
-      normal: { icon: '🟢', label: 'NORMAL' },
-    }[announcement.priority] || { icon: '📢', label: 'NOTICE' };
+    const isAppreciation = announcement.category === 'appreciation';
+    const priorityMeta = isAppreciation
+      ? { icon: '🏆', label: announcement.awardBadge ? `APPRECIATION · ${announcement.awardBadge.toUpperCase()}` : 'STAFF APPRECIATION AWARD' }
+      : ({
+        urgent: { icon: '🔴', label: 'URGENT' },
+        medium: { icon: '🟡', label: 'MEDIUM' },
+        normal: { icon: '🟢', label: 'NORMAL' },
+      }[announcement.priority] || { icon: '📢', label: 'NOTICE' });
 
-    const actionBadge =
-      actionType === 'forward'
+    const actionBadge = isAppreciation
+      ? '🏆 Honored & Recognized'
+      : actionType === 'forward'
         ? '↪️ Forwarded'
         : actionType === 'reply_mention'
           ? '💬 Staff Chat Mention'

@@ -67,6 +67,13 @@ const announcementSchema = new mongoose.Schema(
       enum: ['urgent', 'medium', 'normal'],
       default: 'normal',
     },
+    category: {
+      type: String,
+      enum: ['notice', 'appreciation'],
+      default: 'notice',
+    },
+    awardBadge: { type: String, trim: true, default: '' },
+    honorees: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     audienceType: {
       type: String,
       enum: ['all', 'specific'],
