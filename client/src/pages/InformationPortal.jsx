@@ -425,11 +425,6 @@ export default function InformationPortal() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleToggleQuestionStatus = async (ann) => {
-    const nextStatus = ann.questionStatus === 'answered' ? 'open' : 'answered';
-    const res = await api.put(`/announcements/${ann._id}`, { questionStatus: nextStatus });
-    setAnnouncements((prev) => prev.map((a) => (a._id === ann._id ? res.data : a)));
-  };
 
   const toggleTargetUser = (uid) => {
     const id = String(uid);
@@ -1192,7 +1187,6 @@ export default function InformationPortal() {
                 onDelete={canEditThis ? handleDelete : undefined}
                 onToggleActive={canManage ? handleToggleActive : undefined}
                 onTogglePin={canManage ? handleTogglePin : undefined}
-                onToggleQuestionStatus={canEditThis ? handleToggleQuestionStatus : undefined}
               />
             );
           })}

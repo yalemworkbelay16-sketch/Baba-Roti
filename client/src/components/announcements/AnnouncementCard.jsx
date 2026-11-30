@@ -209,6 +209,9 @@ export default function AnnouncementCard({
   const [forwardSuccess, setForwardSuccess] = useState('');
   const [forwardError, setForwardError] = useState('');
   const [certModalOpen, setCertModalOpen] = useState(false);
+  const [resolutionPanel, setResolutionPanel] = useState(false);
+  const [pendingReason, setPendingReason] = useState('');
+  const [resolutionSaving, setResolutionSaving] = useState(false);
   const replyInputRef = useRef(null);
   const replyFileRef = useRef(null);
   const reactBoxRef = useRef(null);
@@ -673,6 +676,41 @@ export default function AnnouncementCard({
             </div>
           )}
 
+          {/* Question Resolution Status Banner */}
+          {isQuestion && announcement.questionStatus && announcement.questionStatus !== 'open' && (
+            <div className={`rounded-xl px-3 py-2 text-xs font-bold flex flex-wrap items-start gap-2 ${
+              announcement.questionStatus === 'resolved'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+                : announcement.questionStatus === 'pending'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-200'
+                  : 'bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-500/40 text-sky-800 dark:text-sky-200'
+            }`}>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {announcement.questionStatus === 'resolved' ? (
+                  <>
+                    <CheckCircle2 size={13} />
+                    <span>✅ Resolved</span>
+                    {announcement.questionResolvedByName && (
+                      <span className="font-normal opacity-80">by {announcement.questionResolvedByName}</span>
+                    )}
+                    {announcement.questionResolvedAt && (
+                      <span className="font-normal opacity-70">· {new Date(announcement.questionResolvedAt).toLocaleDateString()}</span>
+                    )}
+                  </>
+                ) : announcement.questionStatus === 'pending' ? (
+                  <><Clock size={13} /><span>⏳ Pending</span></>
+                ) : (
+                  <><CheckCircle2 size={13} /><span>💬 Answered</span></>
+                )}
+              </div>
+              {announcement.questionStatus === 'pending' && announcement.questionPendingReason && (
+                <p className="w-full font-normal opacity-90 mt-0.5 italic">
+                  &quot;{announcement.questionPendingReason}&quot;
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Message Body */}
           <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px] line-clamp-3' : 'text-[13.5px] sm:text-sm'}`}>
             {renderMessageWithMentions(announcement.message, mentions)}
@@ -833,20 +871,123 @@ export default function AnnouncementCard({
                 </button>
               )}
 
-              {isQuestion && !isPreview && onToggleQuestionStatus && (canManage || isAuthor) && (
-                <button
-                  type="button"
-                  onClick={() => onToggleQuestionStatus(announcement)}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                    announcement.questionStatus === 'answered'
-                      ? 'border-amber-200 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 hover:bg-amber-100'
-                      : 'border-emerald-200 dark:border-emerald-500/40 bg-emerald-50/90 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-100'
-                  }`}
-                  title={announcement.questionStatus === 'answered' ? 'Reopen question' : 'Mark question as answered'}
-                >
-                  <CheckCircle2 size={12} />
-                  <span>{announcement.questionStatus === 'answered' ? 'Reopen' : 'Mark Answered'}</span>
-                </button>
+              {isQuestion && !isPreview && (canManage || isAuthor) && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setResolutionPanel((o) => !o)}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      announcement.questionStatus === 'resolved'
+                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                        : announcement.questionStatus === 'pending'
+                          ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+                          : 'border-violet-200 dark:border-violet-500/40 bg-violet-50/90 dark:bg-violet-950/60 text-violet-700 dark:text-violet-200 hover:bg-violet-100'
+                    }`}
+                  >
+                    {announcement.questionStatus === 'resolved' ? (
+                      <><CheckCircle2 size={12} /><span>Resolved ✓</span></>
+                    ) : announcement.questionStatus === 'pending' ? (
+                      <><Clock size={12} /><span>Pending ⏳</span></>
+                    ) : (
+                      <><CheckCircle2 size={12} /><span>Set Resolution</span></>
+                    )}
+                    <ChevronDown size={11} />
+                  </button>
+
+                  {resolutionPanel && (
+                    <div className="absolute bottom-9 right-0 z-30 w-72 rounded-2xl border border-ink-200 dark:border-[#24448a] bg-white dark:bg-[#091638] shadow-2xl p-3 space-y-2.5">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-ink-400 dark:text-slate-400">
+                        Update Question Status
+                      </p>
+
+                      {/* Resolved */}
+                      <button
+                        type="button"
+                        disabled={resolutionSaving}
+                        onClick={async () => {
+                          setResolutionSaving(true);
+                          try {
+                            const res = await api.put(`/announcements/${announcement._id}`, { questionStatus: 'resolved' });
+                            if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
+                            setResolutionPanel(false);
+                          } catch (_) {}
+                          finally { setResolutionSaving(false); }
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 transition text-left"
+                      >
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                        <div>
+                          <p className="font-extrabold">✅ Mark Resolved</p>
+                          <p className="text-[10px] font-normal opacity-80">Question answered &amp; closed</p>
+                        </div>
+                      </button>
+
+                      {/* Pending with reason */}
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          disabled={resolutionSaving || !pendingReason.trim()}
+                          onClick={async () => {
+                            setResolutionSaving(true);
+                            try {
+                              const res = await api.put(`/announcements/${announcement._id}`, {
+                                questionStatus: 'pending',
+                                questionPendingReason: pendingReason,
+                              });
+                              if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
+                              setResolutionPanel(false);
+                              setPendingReason('');
+                            } catch (_) {}
+                            finally { setResolutionSaving(false); }
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition text-left disabled:opacity-50"
+                        >
+                          <Clock size={14} className="text-amber-600 shrink-0" />
+                          <div>
+                            <p className="font-extrabold">⏳ Mark Pending</p>
+                            <p className="text-[10px] font-normal opacity-80">Explain what&apos;s blocking below</p>
+                          </div>
+                        </button>
+                        <textarea
+                          rows={2}
+                          value={pendingReason}
+                          onChange={(e) => setPendingReason(e.target.value)}
+                          placeholder="Reason it's pending… e.g. Waiting for technician, parts ordered…"
+                          className="w-full rounded-xl border border-amber-200 dark:border-amber-500/40 bg-white dark:bg-[#0b183d] px-2.5 py-1.5 text-xs outline-none focus:border-amber-500 resize-none"
+                        />
+                      </div>
+
+                      {/* Reopen */}
+                      {(announcement.questionStatus === 'resolved' || announcement.questionStatus === 'pending' || announcement.questionStatus === 'answered') && (
+                        <button
+                          type="button"
+                          disabled={resolutionSaving}
+                          onClick={async () => {
+                            setResolutionSaving(true);
+                            try {
+                              const res = await api.put(`/announcements/${announcement._id}`, { questionStatus: 'open' });
+                              if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
+                              setResolutionPanel(false);
+                            } catch (_) {}
+                            finally { setResolutionSaving(false); }
+                          }}
+                          className="flex w-full items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-950/50 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200 hover:bg-sky-100 transition text-left"
+                        >
+                          <Forward size={14} className="text-sky-600 shrink-0" />
+                          <p className="font-extrabold">🔄 Reopen Question</p>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setResolutionPanel(false)}
+                        className="text-[10px] text-ink-400 hover:text-ink-600 w-full text-center pt-0.5"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
 
               {canManage && (

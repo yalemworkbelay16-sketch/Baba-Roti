@@ -75,9 +75,13 @@ const announcementSchema = new mongoose.Schema(
     questionMood: { type: String, trim: true, default: '' },
     questionStatus: {
       type: String,
-      enum: ['', 'open', 'answered'],
+      enum: ['', 'open', 'answered', 'pending', 'resolved'],
       default: '',
     },
+    questionPendingReason: { type: String, trim: true, default: '', maxlength: 500 },
+    questionResolvedAt: { type: Date, default: null },
+    questionResolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    questionResolvedByName: { type: String, trim: true, default: '' },
     awardBadge: { type: String, trim: true, default: '' },
     honorees: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     audienceType: {

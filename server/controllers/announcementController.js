@@ -397,6 +397,7 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
     category,
     questionMood,
     questionStatus,
+    questionPendingReason,
     awardBadge,
     honorees,
     audienceType,
@@ -414,8 +415,25 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
   if (title !== undefined) doc.title = String(title).trim();
   if (message !== undefined) doc.message = String(message).trim();
   if (questionMood !== undefined && doc.category === 'question') doc.questionMood = String(questionMood).trim();
-  if (['open', 'answered'].includes(questionStatus) && doc.category === 'question') {
+  if (['open', 'answered', 'pending', 'resolved'].includes(questionStatus) && doc.category === 'question') {
     doc.questionStatus = questionStatus;
+    if (questionStatus === 'resolved') {
+      doc.questionResolvedAt = new Date();
+      doc.questionResolvedBy = req.user._id;
+      doc.questionResolvedByName = req.user.name || 'Staff';
+      doc.questionPendingReason = '';
+    } else if (questionStatus === 'pending') {
+      doc.questionPendingReason = String(questionPendingReason || '').trim().slice(0, 500);
+      doc.questionResolvedAt = null;
+      doc.questionResolvedBy = null;
+      doc.questionResolvedByName = '';
+    } else {
+      // 'open' or 'answered' — clear resolution info
+      doc.questionResolvedAt = null;
+      doc.questionResolvedBy = null;
+      doc.questionResolvedByName = '';
+      doc.questionPendingReason = '';
+    }
   }
   if (['all', 'specific'].includes(audienceType)) doc.audienceType = audienceType;
   if (targetUsers !== undefined) {
