@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Megaphone, Plus, Search, Users, UserCheck, AtSign, AlertOctagon,
   AlertTriangle, CheckCircle2, ShieldAlert, Pin, Calendar, X, Send, Sparkles,
+  ChevronDown, Check,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +44,154 @@ const emptyDraft = () => ({
   activeDate: getLocalDateKey(),
 });
 
+function StaffMultiSelectDropdown({
+  label,
+  icon: Icon = Users,
+  placeholder = 'Select employee(s)…',
+  staffList = [],
+  selectedIds = [],
+  onToggle,
+  onClear,
+  accentCls = 'border-ink-200 dark:border-[#1e3a73] focus:border-blue-500',
+  chipCls = 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-950/60 dark:text-blue-200',
+  mentionPrefix = false,
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    const onOutside = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    };
+    if (open) document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [open]);
+
+  const selectedStaff = staffList.filter((s) => selectedIds.includes(String(s._id)));
+  const filtered = staffList.filter((s) =>
+    `${s.name} ${s.role || ''} ${s.department || ''}`.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <div className="relative space-y-1.5" ref={boxRef}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-700 dark:text-slate-200">
+          <Icon size={13} />
+          {label} ({selectedIds.length})
+        </span>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="text-[11px] font-semibold text-rose-600 hover:underline"
+          >
+            Clear all
+          </button>
+        )}
+      </div>
+
+      {/* Dropdown Trigger */}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white dark:bg-[#0b183d] px-3 py-2 text-left text-xs transition ${accentCls}`}
+      >
+        <span className="truncate font-medium text-ink-700 dark:text-slate-200">
+          {selectedStaff.length === 0 ? (
+            <span className="text-ink-400">{placeholder}</span>
+          ) : selectedStaff.length <= 2 ? (
+            selectedStaff.map((s) => (mentionPrefix ? `@${s.name}` : s.name)).join(', ')
+          ) : (
+            `${selectedStaff.slice(0, 2).map((s) => (mentionPrefix ? `@${s.name}` : s.name)).join(', ')} +${selectedStaff.length - 2} more`
+          )}
+        </span>
+        <ChevronDown size={15} className={`shrink-0 text-ink-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {/* Selected Chips (only shown for selected staff) */}
+      {selectedStaff.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {selectedStaff.map((s) => (
+            <span
+              key={s._id}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${chipCls}`}
+            >
+              <span>{mentionPrefix ? `@${s.name}` : s.name}</span>
+              <button
+                type="button"
+                onClick={() => onToggle(s)}
+                className="rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                title={`Remove ${s.name}`}
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Dropdown Panel */}
+      {open && (
+        <div className="absolute left-0 right-0 z-30 mt-1 rounded-2xl border border-ink-200 dark:border-[#24448a] bg-white dark:bg-[#091638] shadow-2xl overflow-hidden">
+          <div className="p-2 border-b border-ink-100 dark:border-[#1b2f5e] bg-ink-50/60 dark:bg-[#061029]">
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Type employee name, role, or department…"
+                className="w-full rounded-lg border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-2.5 text-xs outline-none focus:border-blue-500"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+            {filtered.length === 0 ? (
+              <p className="py-4 text-center text-xs text-ink-400">No matching staff found.</p>
+            ) : (
+              filtered.map((s) => {
+                const checked = selectedIds.includes(String(s._id));
+                return (
+                  <button
+                    key={s._id}
+                    type="button"
+                    onClick={() => onToggle(s)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                      checked
+                        ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 font-semibold'
+                        : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                          checked
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-ink-300 dark:border-slate-500 bg-white dark:bg-transparent'
+                        }`}
+                      >
+                        {checked && <Check size={11} />}
+                      </span>
+                      <span className="truncate font-semibold">
+                        {mentionPrefix ? `@${s.name}` : s.name}
+                      </span>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-ink-100 dark:bg-[#112456] px-1.5 py-0.5 text-[10px] text-ink-500 dark:text-slate-300">
+                      {s.role}{s.department ? ` · ${s.department}` : ''}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function InformationPortal() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -58,8 +207,6 @@ export default function InformationPortal() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(emptyDraft);
-  const [staffSearch, setStaffSearch] = useState('');
-  const [mentionPickerQuery, setMentionPickerQuery] = useState('');
   const [inlineMentionQuery, setInlineMentionQuery] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -125,8 +272,6 @@ export default function InformationPortal() {
   const openNewComposer = () => {
     setEditingId(null);
     setDraft(emptyDraft());
-    setStaffSearch('');
-    setMentionPickerQuery('');
     setError('');
     setComposerOpen(true);
   };
@@ -259,14 +404,6 @@ export default function InformationPortal() {
     await api.put(`/announcements/${ann._id}`, { pinned: !ann.pinned });
     loadData();
   };
-
-  const filteredStaffForTargets = staffList.filter((s) =>
-    `${s.name} ${s.role} ${s.department || ''}`.toLowerCase().includes(staffSearch.toLowerCase())
-  );
-
-  const filteredStaffForMentions = staffList.filter((s) =>
-    `${s.name} ${s.role} ${s.department || ''}`.toLowerCase().includes(mentionPickerQuery.toLowerCase())
-  );
 
   const inlineMentionMatches =
     inlineMentionQuery !== null
@@ -486,39 +623,15 @@ export default function InformationPortal() {
             </div>
 
             {draft.audienceType === 'specific' && (
-              <div className="space-y-2">
-                <div className="relative">
-                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-                  <input
-                    value={staffSearch}
-                    onChange={(e) => setStaffSearch(e.target.value)}
-                    placeholder="Search staff member to select (pick 1, 2, or multiple)…"
-                    className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
-                  {filteredStaffForTargets.map((s) => {
-                    const checked = draft.targetUsers.includes(String(s._id));
-                    return (
-                      <button
-                        key={s._id}
-                        type="button"
-                        onClick={() => toggleTargetUser(s._id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
-                          checked
-                            ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
-                            : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] text-ink-700 dark:text-slate-200 hover:border-blue-400'
-                        }`}
-                      >
-                        <span>{s.name}</span>
-                        <span className={`text-[10px] ${checked ? 'text-blue-100' : 'text-ink-400'}`}>
-                          {s.role}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <StaffMultiSelectDropdown
+                label="Selected Staff"
+                icon={UserCheck}
+                placeholder="Select 1, 2, or multiple staff members…"
+                staffList={staffList}
+                selectedIds={draft.targetUsers}
+                onToggle={(s) => toggleTargetUser(s._id)}
+                onClear={() => setDraft((d) => ({ ...d, targetUsers: [] }))}
+              />
             )}
           </div>
 
@@ -555,38 +668,20 @@ export default function InformationPortal() {
               </div>
             )}
 
-            {/* Quick @Mention Employee Picker */}
-            <div className="rounded-2xl border border-indigo-200/70 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-200">
-                  <AtSign size={13} /> Mention Employee(s) ({draft.mentions.length})
-                </span>
-                <input
-                  value={mentionPickerQuery}
-                  onChange={(e) => setMentionPickerQuery(e.target.value)}
-                  placeholder="Filter staff to @mention…"
-                  className="rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-[#0b183d] px-2.5 py-1 text-xs outline-none w-48"
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                {filteredStaffForMentions.map((s) => {
-                  const mentioned = draft.mentions.includes(String(s._id));
-                  return (
-                    <button
-                      key={s._id}
-                      type="button"
-                      onClick={() => toggleMentionUser(s)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        mentioned
-                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                          : 'border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-[#0b183d] text-indigo-700 dark:text-indigo-200 hover:bg-indigo-100/70'
-                      }`}
-                    >
-                      <AtSign size={10} /> {s.name}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Compact @Mention Employee Dropdown */}
+            <div className="rounded-2xl border border-indigo-200/70 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 p-3">
+              <StaffMultiSelectDropdown
+                label="Mention Employee(s)"
+                icon={AtSign}
+                placeholder="Select employee(s) to @mention from dropdown…"
+                staffList={staffList}
+                selectedIds={draft.mentions}
+                onToggle={(s) => toggleMentionUser(s)}
+                onClear={() => setDraft((d) => ({ ...d, mentions: [] }))}
+                accentCls="border-indigo-200 dark:border-indigo-500/40 focus:border-indigo-500"
+                chipCls="border-indigo-200 bg-indigo-600 text-white dark:border-indigo-500/40 dark:bg-indigo-600 dark:text-white"
+                mentionPrefix={true}
+              />
             </div>
           </div>
 
