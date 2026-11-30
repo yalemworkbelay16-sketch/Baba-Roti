@@ -103,6 +103,15 @@ export function isImageDocument(url = '', mimeType = '') {
   return /\.(jpe?g|png|webp|gif|svg|bmp)$/i.test(cleanPath);
 }
 
+export function isVideoDocument(url = '', mimeType = '') {
+  if (typeof mimeType === 'string' && mimeType.toLowerCase().startsWith('video/')) {
+    return true;
+  }
+  if (!url || typeof url !== 'string') return false;
+  const cleanPath = url.split('?')[0].split('#')[0].toLowerCase();
+  return /\.(mp4|m4v|webm|mov|ogv|ogg)$/i.test(cleanPath);
+}
+
 /**
  * Formats file size in bytes to human-readable string.
  * @param {number} bytes

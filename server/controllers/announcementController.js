@@ -62,6 +62,20 @@ function formatForUser(doc, userId) {
   };
 }
 
+function formatAttachmentsList(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((a) => a && (a.url || typeof a === 'string'))
+    .map((a) => ({
+      url: typeof a === 'string' ? a : String(a.url || '').trim(),
+      name: a.name ? String(a.name).trim() : 'Attachment',
+      mimeType: a.mimeType ? String(a.mimeType).trim() : '',
+      size: Number(a.size) || 0,
+      uploadedAt: a.uploadedAt ? new Date(a.uploadedAt) : new Date(),
+    }))
+    .filter((a) => Boolean(a.url));
+}
+
 function sanitizeIdArray(arr) {
   if (!Array.isArray(arr)) return [];
   const seen = new Set();
@@ -188,6 +202,7 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     audienceType = 'all',
     targetUsers = [],
     mentions = [],
+    attachments = [],
     requireAcknowledge,
     showOnLogin = true,
     pinned = false,
@@ -204,6 +219,7 @@ const createAnnouncement = asyncHandler(async (req, res) => {
   const normalizedAudience = audienceType === 'specific' ? 'specific' : 'all';
   const cleanTargets = normalizedAudience === 'specific' ? sanitizeIdArray(targetUsers) : [];
   const cleanMentions = await resolveInlineMentions(message, mentions);
+  const cleanAttachments = formatAttachmentsList(attachments);
 
   if (normalizedAudience === 'specific' && cleanTargets.length === 0 && cleanMentions.length === 0) {
     res.status(400);
@@ -224,6 +240,7 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     audienceType: normalizedAudience,
     targetUsers: cleanTargets,
     mentions: cleanMentions,
+    attachments: cleanAttachments,
     requireAcknowledge:
       requireAcknowledge !== undefined ? Boolean(requireAcknowledge) : normalizedPriority === 'urgent',
     showOnLogin: showOnLogin !== undefined ? Boolean(showOnLogin) : true,
@@ -303,6 +320,7 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
     audienceType,
     targetUsers,
     mentions,
+    attachments,
     requireAcknowledge,
     showOnLogin,
     pinned,
@@ -322,6 +340,9 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
   }
   if (mentions !== undefined || message !== undefined) {
     doc.mentions = await resolveInlineMentions(doc.message, mentions !== undefined ? mentions : doc.mentions);
+  }
+  if (attachments !== undefined) {
+    doc.attachments = formatAttachmentsList(attachments);
   }
   if (requireAcknowledge !== undefined) doc.requireAcknowledge = Boolean(requireAcknowledge);
   if (showOnLogin !== undefined) doc.showOnLogin = Boolean(showOnLogin);
@@ -354,11 +375,12 @@ const getChatStaffDirectory = asyncHandler(async (req, res) => {
 
 // ── POST /api/announcements/:id/reply ─────────────────────────────────
 const addAnnouncementReply = asyncHandler(async (req, res) => {
-  const { message, mentions = [], replyTo = null, replyToName = '' } = req.body;
+  const { message = '', mentions = [], attachments = [], replyTo = null, replyToName = '' } = req.body;
   const text = String(message || '').trim();
-  if (!text) {
+  const cleanAttachments = formatAttachmentsList(attachments);
+  if (!text && cleanAttachments.length === 0) {
     res.status(400);
-    throw new Error('Reply message cannot be empty.');
+    throw new Error('Reply message or attachment is required.');
   }
 
   const doc = await Announcement.findById(req.params.id);
@@ -380,6 +402,7 @@ const addAnnouncementReply = asyncHandler(async (req, res) => {
     userRole: req.user.role || '',
     message: text,
     mentions: cleanMentions,
+    attachments: cleanAttachments,
     replyTo: mongoose.Types.ObjectId.isValid(String(replyTo || '')) ? replyTo : null,
     replyToName: String(replyToName || '').trim(),
     createdAt: new Date(),
@@ -410,7 +433,7 @@ const addAnnouncementReply = asyncHandler(async (req, res) => {
     notify.push({
       type: 'announcement',
       title: `Reply on: ${doc.title}`,
-      message: `${req.user.name}: ${text.slice(0, 140)}`,
+      message: `${req.user.name}: ${(text || `Shared ${cleanAttachments.length} attachment(s)`).slice(0, 140)}`,
       icon: '💬',
       link: '/information-portal',
       entityId: doc._id,

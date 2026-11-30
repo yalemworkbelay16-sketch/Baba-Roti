@@ -2,10 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
-  MessageSquare, Send, CornerDownRight, X,
+  MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
+import PortalMediaGallery from './PortalMediaGallery';
 
 export const PRIORITY_CONFIG = {
   urgent: {
@@ -111,28 +112,31 @@ export default function AnnouncementCard({
   const [showReceipts, setShowReceipts] = useState(false);
   const [repliesOpen, setRepliesOpen] = useState(defaultRepliesOpen);
   const [replyText, setReplyText] = useState('');
+  const [replyAttachments, setReplyAttachments] = useState([]);
+  const [replyUploading, setReplyUploading] = useState(false);
   const [replyingTo, setReplyingTo] = useState(null);
   const [replySending, setReplySending] = useState(false);
   const [replyError, setReplyError] = useState('');
   const [chatStaff, setChatStaff] = useState([]);
   const [mentionQuery, setMentionQuery] = useState(null);
   const replyInputRef = useRef(null);
+  const replyFileRef = useRef(null);
 
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
   const PriorityIcon = cfg.icon;
   const uid = String(currentUserId || '');
   const isAck = Boolean(
     announcement?.isAcknowledged ||
-      (announcement?.acknowledgedBy || []).some((a) => String(a.user?._id || a.user) === uid)
+    (announcement?.acknowledgedBy || []).some((a) => String(a.user?._id || a.user) === uid)
   );
   const isMentionedMe = Boolean(
     announcement?.isMentioned ||
-      (announcement?.mentions || []).some((m) => String(m?._id || m) === uid)
+    (announcement?.mentions || []).some((m) => String(m?._id || m) === uid)
   );
   const isTargetedMe = Boolean(
     announcement?.isTargeted ||
-      (announcement?.audienceType === 'specific' &&
-        (announcement?.targetUsers || []).some((t) => String(t?._id || t) === uid))
+    (announcement?.audienceType === 'specific' &&
+      (announcement?.targetUsers || []).some((t) => String(t?._id || t) === uid))
   );
   const needsAck = Boolean(announcement?.requireAcknowledge || announcement?.priority === 'urgent');
   const posterLabel =
@@ -151,7 +155,7 @@ export default function AnnouncementCard({
     if (!repliesOpen || isPreview || chatStaff.length > 0) return;
     api.get('/announcements/chat-staff')
       .then((res) => setChatStaff(Array.isArray(res.data) ? res.data : []))
-      .catch(() => {});
+      .catch(() => { });
   }, [repliesOpen, isPreview, chatStaff.length]);
 
   const handleReplyInputChange = (val) => {
@@ -178,18 +182,41 @@ export default function AnnouncementCard({
       ? chatStaff.filter((s) => s.name.toLowerCase().includes(mentionQuery)).slice(0, 5)
       : [];
 
+  const handleReplyFileUpload = async (fileList) => {
+    if (!fileList || fileList.length === 0) return;
+    setReplyUploading(true);
+    setReplyError('');
+    try {
+      const formData = new FormData();
+      Array.from(fileList).forEach((f) => formData.append('files', f));
+      const res = await api.post('/upload/media', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (Array.isArray(res.data?.files)) {
+        setReplyAttachments((prev) => [...prev, ...res.data.files]);
+      }
+    } catch (err) {
+      setReplyError(err.response?.data?.message || 'Could not upload attachment.');
+    } finally {
+      setReplyUploading(false);
+      if (replyFileRef.current) replyFileRef.current.value = '';
+    }
+  };
+
   const handleSendReply = async (e) => {
     e.preventDefault();
-    if (!replyText.trim() || isPreview) return;
+    if ((!replyText.trim() && replyAttachments.length === 0) || isPreview) return;
     setReplySending(true);
     setReplyError('');
     try {
       const res = await api.post(`/announcements/${announcement._id}/reply`, {
         message: replyText.trim(),
+        attachments: replyAttachments,
         replyTo: replyingTo?._id || null,
         replyToName: replyingTo?.userName || '',
       });
       setReplyText('');
+      setReplyAttachments([]);
       setReplyingTo(null);
       setMentionQuery(null);
       if (onAnnouncementUpdated && res.data) onAnnouncementUpdated(res.data);
@@ -213,11 +240,9 @@ export default function AnnouncementCard({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl transition-all ${cfg.cardCls} ${
-        compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
-      } ${announcement?.isActive === false ? 'opacity-65' : ''} ${
-        highlighted ? 'ring-4 ring-blue-500/35' : ''
-      }`}
+      className={`relative overflow-hidden rounded-2xl transition-all ${cfg.cardCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
+        } ${announcement?.isActive === false ? 'opacity-65' : ''} ${highlighted ? 'ring-4 ring-blue-500/35' : ''
+        }`}
     >
       {/* Left vertical accent bar */}
       <div className={`absolute inset-y-0 left-0 w-1.5 ${cfg.accentBarCls}`} />
@@ -286,11 +311,10 @@ export default function AnnouncementCard({
                 <button
                   type="button"
                   onClick={() => onTogglePin(announcement)}
-                  className={`rounded-lg p-1.5 text-xs transition ${
-                    announcement.pinned
+                  className={`rounded-lg p-1.5 text-xs transition ${announcement.pinned
                       ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                       : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink-700'
-                  }`}
+                    }`}
                   title={announcement.pinned ? 'Unpin' : 'Pin to top'}
                 >
                   <Pin size={13} />
@@ -300,11 +324,10 @@ export default function AnnouncementCard({
                 <button
                   type="button"
                   onClick={() => onToggleActive(announcement)}
-                  className={`rounded-lg p-1.5 text-xs transition ${
-                    announcement.isActive !== false
+                  className={`rounded-lg p-1.5 text-xs transition ${announcement.isActive !== false
                       ? 'text-emerald-600 hover:bg-emerald-100/70 dark:text-emerald-400'
                       : 'text-ink-400 hover:bg-black/5'
-                  }`}
+                    }`}
                   title={announcement.isActive !== false ? 'Archive / Deactivate' : 'Activate'}
                 >
                   <Power size={13} />
@@ -338,6 +361,9 @@ export default function AnnouncementCard({
         <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px]' : 'text-[13.5px] sm:text-sm'}`}>
           {renderMessageWithMentions(announcement.message, mentions)}
         </p>
+
+        {/* Rich Media Attachments (Photos, Videos, Files) */}
+        <PortalMediaGallery attachments={announcement.attachments || []} compact={compact} />
 
         {/* Mentioned Employee Chips */}
         {mentions.length > 0 && (
@@ -374,11 +400,10 @@ export default function AnnouncementCard({
               <button
                 type="button"
                 onClick={() => setRepliesOpen((o) => !o)}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                  repliesOpen || replies.length > 0
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${repliesOpen || replies.length > 0
                     ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
                     : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
-                }`}
+                  }`}
               >
                 <MessageSquare size={12} />
                 <span>Staff Chat ({replies.length})</span>
@@ -403,13 +428,12 @@ export default function AnnouncementCard({
                 type="button"
                 disabled={acknowledgingId === announcement._id}
                 onClick={() => onAcknowledge(announcement)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition disabled:opacity-50 ${
-                  announcement.priority === 'urgent'
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition disabled:opacity-50 ${announcement.priority === 'urgent'
                     ? 'bg-red-600 hover:bg-red-700'
                     : announcement.priority === 'medium'
                       ? 'bg-amber-600 hover:bg-amber-700'
                       : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
+                  }`}
               >
                 <Check size={13} />
                 {acknowledgingId === announcement._id
@@ -475,11 +499,10 @@ export default function AnnouncementCard({
                   return (
                     <div
                       key={rep._id}
-                      className={`rounded-xl border p-2.5 text-xs ${
-                        isOwn
+                      className={`rounded-xl border p-2.5 text-xs ${isOwn
                           ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40'
                           : 'border-ink-100 dark:border-[#1c3266] bg-ink-50/60 dark:bg-[#0a183b]'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -532,9 +555,14 @@ export default function AnnouncementCard({
                         </div>
                       )}
 
-                      <p className="mt-1 whitespace-pre-wrap text-xs text-ink-800 dark:text-slate-100 leading-relaxed">
-                        {renderMessageWithMentions(rep.message, rep.mentions || [])}
-                      </p>
+                      {rep.message && (
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-ink-800 dark:text-slate-100 leading-relaxed">
+                          {renderMessageWithMentions(rep.message, rep.mentions || [])}
+                        </p>
+                      )}
+                      {rep.attachments?.length > 0 && (
+                        <PortalMediaGallery attachments={rep.attachments} compact={true} />
+                      )}
                     </div>
                   );
                 })}
@@ -554,21 +582,59 @@ export default function AnnouncementCard({
                 </div>
               )}
 
+              {replyAttachments.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {replyAttachments.map((att, idx) => (
+                    <span
+                      key={`${att.url}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:text-blue-200"
+                    >
+                      <Paperclip size={10} />
+                      <span className="max-w-[140px] truncate">{att.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setReplyAttachments((p) => p.filter((_, i) => i !== idx))}
+                        className="hover:text-rose-600"
+                      >
+                        <X size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {replyError && (
                 <p className="text-[11px] font-semibold text-rose-600">{replyError}</p>
               )}
 
               <div className="flex items-center gap-2">
                 <input
+                  ref={replyFileRef}
+                  type="file"
+                  multiple
+                  accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                  className="hidden"
+                  onChange={(e) => handleReplyFileUpload(e.target.files)}
+                />
+                <button
+                  type="button"
+                  disabled={replyUploading}
+                  onClick={() => replyFileRef.current?.click()}
+                  className="inline-flex items-center justify-center rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] p-2 text-ink-600 dark:text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition"
+                  title="Attach photo, video, or file"
+                >
+                  {replyUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
+                </button>
+                <input
                   ref={replyInputRef}
                   value={replyText}
                   onChange={(e) => handleReplyInputChange(e.target.value)}
-                  placeholder="Write a reply to chat with team… (type @ to mention)"
+                  placeholder="Write a reply, attach photo/video/file, or type @ to mention…"
                   className="flex-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-blue-500"
                 />
                 <button
                   type="submit"
-                  disabled={replySending || !replyText.trim()}
+                  disabled={replySending || replyUploading || (!replyText.trim() && replyAttachments.length === 0)}
                   className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
                 >
                   <Send size={12} />

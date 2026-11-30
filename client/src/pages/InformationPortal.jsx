@@ -8,6 +8,7 @@ import {
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import AnnouncementCard, { PRIORITY_CONFIG } from '../components/announcements/AnnouncementCard';
+import { PortalMediaUploader } from '../components/announcements/PortalMediaGallery';
 import { getLocalDateKey } from '../utils/dateTime';
 
 const DAILY_TEMPLATES = [
@@ -38,6 +39,7 @@ const emptyDraft = () => ({
   audienceType: 'all',
   targetUsers: [],
   mentions: [],
+  attachments: [],
   requireAcknowledge: false,
   showOnLogin: true,
   pinned: false,
@@ -289,6 +291,7 @@ export default function InformationPortal() {
       audienceType: ann.audienceType || 'all',
       targetUsers: (ann.targetUsers || []).map((u) => String(u._id || u)),
       mentions: (ann.mentions || []).map((u) => String(u._id || u)),
+      attachments: Array.isArray(ann.attachments) ? ann.attachments : [],
       requireAcknowledge: Boolean(ann.requireAcknowledge),
       showOnLogin: ann.showOnLogin !== false,
       pinned: Boolean(ann.pinned),
@@ -421,37 +424,42 @@ export default function InformationPortal() {
 
   return (
     <div className="space-y-5 pb-8">
-      {/* ── Page Header ── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
-            <Megaphone size={21} />
-          </span>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-extrabold text-ink-900 dark:text-white tracking-tight">
-                Information Portal
-              </h1>
-              <span className="rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-500/40 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 dark:text-blue-300">
-                Daily Staff Notices
-              </span>
+      {/* ── Strong Hero Portal Header ── */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#071538] via-[#102a69] to-[#1d4ed8] p-5 sm:p-6 text-white shadow-xl">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-sky-400/20 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-amber-400/15 blur-2xl" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 border border-white/25 backdrop-blur-xs shadow-inner">
+              <Megaphone size={24} />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+                  Information Portal
+                </h1>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                  Live · Auto-Refresh 10s
+                </span>
+              </div>
+              <p className="text-xs sm:text-[13px] text-blue-100/90 mt-1">
+                Daily staff announcements, urgent alerts, photos, videos, documents &amp; live iTop-style staff chat.
+              </p>
             </div>
-            <p className="text-xs text-ink-500 dark:text-slate-400 mt-0.5">
-              Official announcements, shift updates, urgent alerts &amp; direct staff mentions managed by System Administration.
-            </p>
           </div>
-        </div>
 
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => (composerOpen && !editingId ? setComposerOpen(false) : openNewComposer())}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 px-4 py-2.5 text-sm font-bold text-white shadow-md transition"
-          >
-            {composerOpen && !editingId ? <X size={16} /> : <Plus size={16} />}
-            <span>{composerOpen && !editingId ? 'Close Composer' : 'Post Announcement'}</span>
-          </button>
-        )}
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => (composerOpen && !editingId ? setComposerOpen(false) : openNewComposer())}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white text-blue-900 hover:bg-blue-50 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+            >
+              {composerOpen && !editingId ? <X size={16} /> : <Plus size={16} />}
+              <span>{composerOpen && !editingId ? 'Close Composer' : 'Post Announcement'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── KPI Summary Pills ── */}
@@ -687,6 +695,12 @@ export default function InformationPortal() {
                 mentionPrefix={true}
               />
             </div>
+
+            {/* Photos, Videos & Files Upload */}
+            <PortalMediaUploader
+              attachments={draft.attachments || []}
+              onChange={(atts) => setDraft((d) => ({ ...d, attachments: atts }))}
+            />
           </div>
 
           {/* Enforcement & Display Options */}
@@ -722,7 +736,7 @@ export default function InformationPortal() {
           </div>
 
           {/* Live Card Preview */}
-          {(draft.title.trim() || draft.message.trim()) && (
+          {(draft.title.trim() || draft.message.trim() || (draft.attachments || []).length > 0) && (
             <div className="space-y-1.5 pt-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Live Preview</p>
               <AnnouncementCard
@@ -734,6 +748,7 @@ export default function InformationPortal() {
                   audienceType: draft.audienceType,
                   targetUsers: previewTargetUsers,
                   mentions: previewMentions,
+                  attachments: draft.attachments || [],
                   requireAcknowledge: draft.requireAcknowledge || draft.priority === 'urgent',
                   pinned: draft.pinned,
                   postedByName: user?.name || 'System Administrator',

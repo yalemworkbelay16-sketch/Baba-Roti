@@ -24,8 +24,23 @@ const MIME_TYPES = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
-  '.pdf': 'application/pdf',
   '.svg': 'image/svg+xml',
+  '.pdf': 'application/pdf',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.ogg': 'video/ogg',
+  '.ogv': 'video/ogg',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain',
+  '.zip': 'application/zip',
 };
 
 const getMimeType = (filename, fallback = 'application/octet-stream') => {
@@ -102,13 +117,13 @@ const findGridFSFile = async (filename) => {
 };
 
 // ── Open download stream from GridFS ────────────────────────────────────
-const openDownloadStream = (filename) => {
+const openDownloadStream = (filename, options = {}) => {
   const bucket = getGridFSBucket();
   if (!bucket) {
     throw new Error('GridFS bucket is not available.');
   }
   const cleanFilename = path.basename(filename);
-  return bucket.openDownloadStreamByName(cleanFilename);
+  return bucket.openDownloadStreamByName(cleanFilename, options);
 };
 
 // ── Delete file from GridFS ─────────────────────────────────────────────
