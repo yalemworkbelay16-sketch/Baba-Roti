@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Trash2, Search, CircleArrowDown, CircleArrowUp,
   ShoppingBag, CreditCard, Flame, TrendingDown, TrendingUp, Leaf, X, Eye, Paperclip, Pencil,
-  Calendar, CalendarDays, Filter, RotateCcw,
+  Calendar, Warehouse, ChefHat, Coffee, MapPin,
 } from 'lucide-react';
 import api from '../api/axios';
 import Button from '../components/ui/Button';
@@ -17,6 +17,25 @@ import SearchableSelect from '../components/ui/SearchableSelect';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import useHighlightRow from '../hooks/useHighlightRow';
+import { getLocalDateTimeInputValue, localDateTimeInputToIso } from '../utils/dateTime';
+
+// ── Station config ────────────────────────────────────────────────────
+const STATIONS = [
+  { key: 'mainStore', label: 'Main Store', hint: 'Central Warehouse', icon: Warehouse, badgeCls: 'bg-blue-50 text-blue-700 border-blue-200', activeCls: 'border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20' },
+  { key: 'kitchen', label: 'Kitchen Station', hint: 'Food Prep & Production', icon: ChefHat, badgeCls: 'bg-amber-50 text-amber-700 border-amber-200', activeCls: 'border-amber-600 bg-amber-50 text-amber-800 ring-2 ring-amber-500/20' },
+  { key: 'bar', label: 'Bar Station', hint: 'Coffee, Juice & Drinks', icon: Coffee, badgeCls: 'bg-violet-50 text-violet-700 border-violet-200', activeCls: 'border-violet-600 bg-violet-50 text-violet-800 ring-2 ring-violet-500/20' },
+];
+const stationByKey = Object.fromEntries(STATIONS.map(s => [s.key, s]));
+
+const resolveTxnStation = (t) => {
+  const raw = String(t?.station || t?.items?.[0]?.station || '').trim().toLowerCase();
+  if (raw === 'kitchen') return 'kitchen';
+  if (raw === 'bar' || raw === 'barista') return 'bar';
+  if (raw === 'mainstore' || raw === 'main_store' || raw === 'main store') return 'mainStore';
+  if (t?.voucherType === 'fresh_bazaar') return 'kitchen';
+  if (['pos_sale', 'sales_import', 'manual_sale'].includes(t?.voucherType)) return '';
+  return 'mainStore';
+};
 
 // ── Voucher config ────────────────────────────────────────────────────
 const VOUCHERS = [
@@ -32,7 +51,18 @@ const VOUCHERS = [
 ];
 const voucherByKey = Object.fromEntries(VOUCHERS.map(v => [v.key, v]));
 const emptyItem = () => ({ material: '', quantity: '', unitCost: '' });
-const emptyForm = key => ({ voucherType: key, voucherNo: '', supplier: '', reason: '', reference: '', notes: '', date: new Date().toISOString().slice(0, 16), items: [emptyItem()], attachments: [] });
+const emptyForm = (key, defaultStation = 'mainStore') => ({
+  voucherType: key,
+  voucherNo: '',
+  station: key === 'fresh_bazaar' ? 'kitchen' : defaultStation,
+  supplier: '',
+  reason: '',
+  reference: '',
+  notes: '',
+  date: getLocalDateTimeInputValue(),
+  items: [emptyItem()],
+  attachments: [],
+});
 
 const toLocalDateString = (d = new Date()) => {
   const year = d.getFullYear();
@@ -45,10 +75,13 @@ const toLocalDateString = (d = new Date()) => {
 export default function StockTransactions({ defaultVoucher } = {}) {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { can, hasRole, canCrud } = useAuth();
+  const { can, hasRole, canCrud, user } = useAuth();
   const canEdit = canCrud ? canCrud('stockMovements', 'edit') : can('recordGoods');
   const canDelete = canCrud ? canCrud('stockMovements', 'delete') : can('voidTransactions');
   const isAdmin = hasRole('admin');
+  const defaultUserStation = ['kitchen', 'bar', 'mainStore'].includes(user?.assignedStation)
+    ? user.assignedStation
+    : 'mainStore';
 
   // filterType comes from sidebar navigation (defaultVoucher) or stays null (All)
   const filterType = defaultVoucher ?? null;
@@ -110,6 +143,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const [transactions, setTransactions] = useState([]);
   const [quickVoucherFilter, setQuickVoucherFilter] = useState('all');
+  const [stationFilter, setStationFilter] = useState('all');
   const [selected, setSelected] = useState(new Set());
   const [materials, setMaterials] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -174,9 +208,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       if (!filterType && quickVoucherFilter !== 'all' && t.voucherType !== quickVoucherFilter) {
         return false;
       }
+      if (stationFilter !== 'all') {
+        const st = resolveTxnStation(t);
+        if (st !== stationFilter) return false;
+      }
       if (search) {
         const mat = t.material?.name ?? t.items?.[0]?.material?.name ?? '';
-        const match = (mat + (t.voucherNo ?? '') + (t.supplier?.name ?? '')).toLowerCase().includes(search.toLowerCase());
+        const stLabel = stationByKey[resolveTxnStation(t)]?.label || '';
+        const match = (mat + (t.voucherNo ?? '') + (t.supplier?.name ?? '') + stLabel).toLowerCase().includes(search.toLowerCase());
         if (!match) return false;
       }
       if (fromDate || toDate) {
@@ -187,13 +226,13 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       }
       return true;
     });
-  }, [transactions, search, fromDate, toDate, filterType, quickVoucherFilter]);
+  }, [transactions, search, fromDate, toDate, filterType, quickVoucherFilter, stationFilter]);
 
   // ── Pagination ──
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  // Reset to page 1 whenever search, filter, voucher type, or date changes
-  React.useEffect(() => { setPage(1); }, [search, filterType, fromDate, toDate, quickVoucherFilter]);
+  // Reset to page 1 whenever search, filter, voucher type, station, or date changes
+  React.useEffect(() => { setPage(1); }, [search, filterType, fromDate, toDate, quickVoucherFilter, stationFilter]);
 
   const { setRowRef, rowClass } = useHighlightRow({
     items: transactions,
@@ -203,6 +242,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     onEnsureVisible: () => {
       clearDateFilter();
       setQuickVoucherFilter('all');
+      setStationFilter('all');
       setSearch('');
     },
   });
@@ -213,6 +253,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const exportData = useMemo(() => {
     return displayed.map((t) => {
       const v = voucherByKey[t.voucherType];
+      const stKey = resolveTxnStation(t);
+      const stLabel = stKey ? (stationByKey[stKey]?.label || stKey) : 'Auto (POS)';
       const matNames = t.items && t.items.length > 0
         ? t.items.map(i => `${i.material?.name ?? '—'} ×${i.quantity}`).join(', ')
         : `${t.material?.name ?? '—'}${t.quantity ? ' ×' + t.quantity : ''}`;
@@ -221,6 +263,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
         'Date': new Date(t.date || t.createdAt).toLocaleString(),
         'Voucher No': t.voucherNo || '—',
         'Voucher Type': v?.label || t.voucherType || '—',
+        'Station': stLabel,
         'Direction': t.type === 'in' ? 'IN' : 'OUT',
         'Material(s)': matNames,
         'Supplier': t.supplier?.name || '—',
@@ -238,6 +281,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     { header: 'Date', accessor: 'Date' },
     { header: 'Voucher No', accessor: 'Voucher No' },
     { header: 'Type', accessor: 'Voucher Type' },
+    { header: 'Station', accessor: 'Station' },
     { header: 'Direction', accessor: 'Direction', align: 'center' },
     { header: 'Material(s)', accessor: 'Material(s)' },
     { header: 'Supplier', accessor: 'Supplier' },
@@ -249,7 +293,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const openForm = key => {
     setEditingTxn(null);
     setActiveV(voucherByKey[key]);
-    setForm(emptyForm(key));
+    setForm(emptyForm(key, defaultUserStation));
     setError('');
     setModalOpen(true);
   };
@@ -279,11 +323,12 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     setForm({
       voucherType: txn.voucherType,
       voucherNo: txn.voucherNo || '',
+      station: resolveTxnStation(txn) || defaultUserStation,
       supplier: txn.supplier?._id || txn.supplier || '',
       reason: txn.reason || '',
       reference: txn.reference || '',
       notes: txn.notes || '',
-      date: txn.date ? new Date(txn.date).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
+      date: txn.date ? getLocalDateTimeInputValue(txn.date) : getLocalDateTimeInputValue(),
       items: itemsList,
       attachments: txn.attachments || [],
     });
@@ -302,17 +347,22 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const handleSubmit = async e => {
     e.preventDefault(); setError(''); setSubmitting(true);
+    const chosenStation = form.station || 'mainStore';
     const payload = {
       voucherType: form.voucherType,
       voucherNo: form.voucherNo || undefined,
+      station: chosenStation,
       supplier: form.supplier || undefined,
       reason: form.reason,
       reference: form.reference,
       notes: form.notes,
-      date: form.date,
+      date: localDateTimeInputToIso(form.date),
       attachments: form.attachments || [],
       items: form.items.filter(it => it.material && it.quantity).map(it => ({
-        material: it.material, quantity: Number(it.quantity), unitCost: Number(it.unitCost) || 0,
+        material: it.material,
+        quantity: Number(it.quantity),
+        unitCost: Number(it.unitCost) || 0,
+        station: chosenStation,
       })),
     };
     try {
@@ -513,6 +563,22 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             importLabel="Import Excel / POS"
           />
 
+          {/* Station Filter */}
+          <div className="relative">
+            <MapPin size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+            <select
+              value={stationFilter}
+              onChange={e => setStationFilter(e.target.value)}
+              className="rounded-lg border border-ink-200 bg-white py-2 pl-7 pr-7 text-xs font-semibold text-ink-700 outline-none focus:border-blue-500 cursor-pointer"
+              title="Filter by Station"
+            >
+              <option value="all">All Stations</option>
+              {STATIONS.map(st => (
+                <option key={st.key} value={st.key}>{st.label}</option>
+              ))}
+            </select>
+          </div>
+
           {/* Search */}
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-300" />
@@ -625,6 +691,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Date</th>
                 <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Voucher No</th>
                 {!filterType && <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Type</th>}
+                <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Station</th>
                 <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Direction</th>
                 <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Material(s)</th>
                 <th className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-blue-100 whitespace-nowrap" style={{ borderBottom: '1px solid rgba(147,197,253,0.3)' }}>Supplier</th>
@@ -636,11 +703,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             </thead>
             <tbody className="divide-y divide-ink-50">
               {displayed.length === 0 && (
-                <tr><td colSpan={filterType ? 9 : 10} className="px-4 py-12 text-center text-ink-400">No transactions found.</td></tr>
+                <tr><td colSpan={filterType ? 10 : 11} className="px-4 py-12 text-center text-ink-400">No transactions found.</td></tr>
               )}
               {paginated.map(t => {
                 const v = voucherByKey[t.voucherType];
                 const Icon = v?.icon ?? CircleArrowDown;
+                const stKey = resolveTxnStation(t);
+                const stCfg = stKey ? stationByKey[stKey] : null;
+                const StIcon = stCfg?.icon;
                 const isIn = t.type === 'in';
                 const matSummary = t.items?.length > 0
                   ? t.items.map(i => `${i.material?.name ?? '—'} ×${i.quantity}`).join(', ')
@@ -666,6 +736,18 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                         ) : <span className="text-xs text-ink-400">—</span>}
                       </td>
                     )}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {stCfg ? (
+                        <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${stCfg.badgeCls}`}>
+                          {StIcon && <StIcon size={11} />}
+                          {stCfg.label}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          Auto (POS)
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className={`inline-flex items-center gap-1 text-xs font-semibold ${isIn ? 'text-emerald-700' : 'text-red-700'}`}>
                         {isIn ? <CircleArrowDown size={13} /> : <CircleArrowUp size={13} />}
@@ -769,6 +851,40 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 <input type="datetime-local" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
                   className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
               </div>
+              <div className="col-span-2">
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-600">
+                  <MapPin size={13} className="text-blue-600" />
+                  {activeV.direction === 'in' ? 'Destination Station *' : 'Source Station *'}
+                  <span className="font-normal text-ink-400">
+                    ({activeV.direction === 'in' ? 'where goods will be added' : 'where stock will be deducted'})
+                  </span>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {STATIONS.map(st => {
+                    const StIcon = st.icon;
+                    const active = (form.station || 'mainStore') === st.key;
+                    return (
+                      <button
+                        key={st.key}
+                        type="button"
+                        onClick={() => setForm(f => ({ ...f, station: st.key }))}
+                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${active
+                          ? st.activeCls
+                          : 'border-ink-200 bg-white text-ink-600 hover:border-ink-300 hover:bg-ink-50/60'
+                          }`}
+                      >
+                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white/80 shadow-2xs' : 'bg-ink-100 text-ink-500'}`}>
+                          <StIcon size={15} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-bold leading-tight">{st.label}</span>
+                          <span className="block truncate text-[10px] opacity-75 leading-tight">{st.hint}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               {activeV.needsSupplier && (
                 <div className="col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-ink-500">Supplier *</label>
@@ -812,29 +928,44 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                 <span>Material</span><span>Quantity</span>{activeV.needsCost && <span>Unit Cost (ETB)</span>}<span />
               </div>
               <div className="space-y-2">
-                {form.items.map((item, idx) => (
-                  <div key={idx} className={`grid gap-2 items-center ${activeV.needsCost ? 'grid-cols-[1fr_80px_110px_26px]' : 'grid-cols-[1fr_80px_26px]'}`}>
-                    <SearchableSelect
-                      required
-                      placeholder="Select material…"
-                      options={materials}
-                      value={item.material}
-                      onChange={val => updateItem(idx, 'material', val)}
-                    />
-                    <input type="number" step="any" min="0" required placeholder="Qty" value={item.quantity}
-                      onChange={e => updateItem(idx, 'quantity', e.target.value)}
-                      className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
-                    {activeV.needsCost && (
-                      <input type="number" step="any" min="0" placeholder="Unit cost" value={item.unitCost}
-                        onChange={e => updateItem(idx, 'unitCost', e.target.value)}
-                        className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
-                    )}
-                    <button type="button" onClick={() => removeItem(idx)} disabled={form.items.length === 1}
-                      className="rounded-md p-1 text-ink-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-30">
-                      <X size={14} />
-                    </button>
-                  </div>
-                ))}
+                {form.items.map((item, idx) => {
+                  const selectedMat = item.material ? materials.find(m => m._id === item.material) : null;
+                  const chosenStKey = form.station || 'mainStore';
+                  const stField = chosenStKey === 'kitchen' ? 'kitchenStock' : chosenStKey === 'bar' ? 'barStock' : 'mainStoreStock';
+                  const stQty = selectedMat ? (selectedMat[stField] ?? 0) : null;
+                  const stLabel = stationByKey[chosenStKey]?.label || chosenStKey;
+                  return (
+                    <div key={idx} className="space-y-1">
+                      <div className={`grid gap-2 items-center ${activeV.needsCost ? 'grid-cols-[1fr_80px_110px_26px]' : 'grid-cols-[1fr_80px_26px]'}`}>
+                        <SearchableSelect
+                          required
+                          placeholder="Select material…"
+                          options={materials}
+                          value={item.material}
+                          onChange={val => updateItem(idx, 'material', val)}
+                        />
+                        <input type="number" step="any" min="0" required placeholder="Qty" value={item.quantity}
+                          onChange={e => updateItem(idx, 'quantity', e.target.value)}
+                          className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
+                        {activeV.needsCost && (
+                          <input type="number" step="any" min="0" placeholder="Unit cost" value={item.unitCost}
+                            onChange={e => updateItem(idx, 'unitCost', e.target.value)}
+                            className="rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
+                        )}
+                        <button type="button" onClick={() => removeItem(idx)} disabled={form.items.length === 1}
+                          className="rounded-md p-1 text-ink-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-30">
+                          <X size={14} />
+                        </button>
+                      </div>
+                      {selectedMat && (
+                        <p className="px-1 text-[11px] text-ink-400">
+                          In <span className="font-semibold text-ink-600">{stLabel}</span>: <span className="font-semibold text-ink-700">{stQty} {selectedMat.unit}</span>
+                          {' · '}Main: {selectedMat.mainStoreStock ?? 0} | Kitchen: {selectedMat.kitchenStock ?? 0} | Bar: {selectedMat.barStock ?? 0}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {activeV.needsCost && formTotal > 0 && (
                 <div className="mt-3 flex justify-between rounded-lg bg-ink-50 px-3 py-2 text-sm">
@@ -899,14 +1030,34 @@ export default function StockTransactions({ defaultVoucher } = {}) {
         title={`${voucherByKey[detailTxn?.voucherType]?.fullLabel ?? 'Voucher'} — ${detailTxn?.voucherNo || ''}`}
         width="max-w-lg"
       >
-        {detailTxn && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-xs text-ink-400">Status</p><WorkflowBadge status={detailTxn.status ?? 'pending'} /></div>
-              <div><p className="text-xs text-ink-400">Date</p><p className="font-medium">{new Date(detailTxn.date).toLocaleString()}</p></div>
-              <div><p className="text-xs text-ink-400">Recorded by</p><p className="font-medium">{detailTxn.performedBy?.name ?? '—'}</p></div>
-              <div><p className="text-xs text-ink-400">Total</p><p className="font-semibold">ETB {(detailTxn.totalAmount || 0).toFixed(2)}</p></div>
-            </div>
+        {detailTxn && (() => {
+          const dStKey = resolveTxnStation(detailTxn);
+          const dStCfg = dStKey ? stationByKey[dStKey] : null;
+          const DStIcon = dStCfg?.icon;
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div><p className="text-xs text-ink-400">Status</p><WorkflowBadge status={detailTxn.status ?? 'pending'} /></div>
+                <div>
+                  <p className="text-xs text-ink-400">Station</p>
+                  {dStCfg ? (
+                    <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${dStCfg.badgeCls}`}>
+                      {DStIcon && <DStIcon size={12} />}
+                      {dStCfg.label}
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
+                      Auto (POS)
+                    </span>
+                  )}
+                </div>
+                <div><p className="text-xs text-ink-400">Date</p><p className="font-medium">{new Date(detailTxn.date).toLocaleString()}</p></div>
+                <div><p className="text-xs text-ink-400">Recorded by</p><p className="font-medium">{detailTxn.performedBy?.name ?? '—'}</p></div>
+                <div><p className="text-xs text-ink-400">Total</p><p className="font-semibold">ETB {(detailTxn.totalAmount || 0).toFixed(2)}</p></div>
+                {detailTxn.supplier?.name && (
+                  <div><p className="text-xs text-ink-400">Supplier</p><p className="font-medium">{detailTxn.supplier.name}</p></div>
+                )}
+              </div>
             <div className="rounded-lg bg-ink-50 p-3 text-xs space-y-1">
               {[
                 { label: 'Checked by', who: detailTxn.checkedBy, at: detailTxn.checkedAt },
@@ -945,7 +1096,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

@@ -15,6 +15,42 @@ const Setting = require('../models/Setting');
 const { logActivity } = require('../utils/activityLogger');
 
 // ── helpers ───────────────────────────────────────────────────────────
+const normalizeStationKey = (val) => {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'kitchen' || s === 'kitchen station') return 'kitchen';
+  if (s === 'bar' || s === 'bar station' || s === 'barista') return 'bar';
+  if (s === 'mainstore' || s === 'main_store' || s === 'main store' || s === 'main') return 'mainStore';
+  return '';
+};
+
+const STATION_LABELS = {
+  mainStore: 'Main Store',
+  kitchen: 'Kitchen Station',
+  bar: 'Bar Station',
+};
+
+const resolveVoucherItemStation = (item, txn, mat = null) => {
+  const explicit = normalizeStationKey(item?.station || txn?.station || txn?.destinationStation);
+  if (explicit) return explicit;
+  if (txn?.voucherType === 'fresh_bazaar') return 'kitchen';
+  const matLoc = String(mat?.storeLocation || '').toLowerCase();
+  if (matLoc.includes('kitchen') && !matLoc.includes('main')) return 'kitchen';
+  if (matLoc.includes('bar') && !matLoc.includes('main')) return 'bar';
+  return 'mainStore';
+};
+
+const adjustStationStock = (mat, stationKey, delta) => {
+  const round = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+  // Preserve legacy materials that only tracked currentStock before multi-station split
+  const breakdownSum = (mat.mainStoreStock || 0) + (mat.kitchenStock || 0) + (mat.barStock || 0);
+  if (delta < 0 && breakdownSum === 0 && (mat.currentStock || 0) > 0 && stationKey === 'mainStore') {
+    mat.mainStoreStock = mat.currentStock;
+  }
+  const field = stationKey === 'kitchen' ? 'kitchenStock' : stationKey === 'bar' ? 'barStock' : 'mainStoreStock';
+  mat[field] = Math.max(0, round((mat[field] || 0) + delta));
+  mat.currentStock = round((mat.mainStoreStock || 0) + (mat.kitchenStock || 0) + (mat.barStock || 0));
+};
+
 const verifyUserPassword = async (userId, password) => {
   const user = await User.findById(userId).select('+password');
   if (!user) return null;
@@ -42,10 +78,35 @@ const generateVoucherNo = async (voucherType) => {
 
 // ── GET /api/transactions ─────────────────────────────────────────────
 const getTransactions = asyncHandler(async (req, res) => {
-  const { voucherType, material, from, to } = req.query;
+  const { voucherType, material, station, from, to } = req.query;
   const filter = {};
   if (voucherType) filter.voucherType = voucherType;
   if (material) filter.$or = [{ material }, { 'items.material': material }];
+  const normStation = normalizeStationKey(station);
+  if (normStation) {
+    filter.$and = filter.$and || [];
+    if (normStation === 'mainStore') {
+      filter.$and.push({
+        $or: [
+          { station: 'mainStore' },
+          { 'items.station': 'mainStore' },
+          { station: { $in: [null, ''] }, voucherType: { $nin: ['fresh_bazaar', 'pos_sale', 'sales_import', 'manual_sale'] } },
+        ],
+      });
+    } else if (normStation === 'kitchen') {
+      filter.$and.push({
+        $or: [
+          { station: 'kitchen' },
+          { 'items.station': 'kitchen' },
+          { station: { $in: [null, ''] }, voucherType: 'fresh_bazaar' },
+        ],
+      });
+    } else {
+      filter.$and.push({
+        $or: [{ station: normStation }, { 'items.station': normStation }],
+      });
+    }
+  }
   if (from || to) {
     filter.date = {};
     if (from) {
@@ -78,6 +139,7 @@ const getTransactions = asyncHandler(async (req, res) => {
 const createTransaction = asyncHandler(async (req, res) => {
   const {
     voucherType, voucherNo, supplier,
+    station, destinationStation,
     items = [],
     reason, reference, notes, date,
     attachments = [],
@@ -90,6 +152,9 @@ const createTransaction = asyncHandler(async (req, res) => {
   }
 
   const direction = VOUCHER_DIRECTION[voucherType];
+  const txnStation =
+    normalizeStationKey(station || destinationStation) ||
+    (voucherType === 'fresh_bazaar' ? 'kitchen' : 'mainStore');
 
   if (!items.length) {
     res.status(400);
@@ -117,15 +182,19 @@ const createTransaction = asyncHandler(async (req, res) => {
       res.status(404);
       throw new Error(`Material not found: ${item.material}`);
     }
-    if (direction === 'out' && mat.currentStock < qty) {
+    const itemStation = normalizeStationKey(item.station) || txnStation;
+    const stationField = itemStation === 'kitchen' ? 'kitchenStock' : itemStation === 'bar' ? 'barStock' : 'mainStoreStock';
+    const hasBreakdown = ((mat.mainStoreStock || 0) + (mat.kitchenStock || 0) + (mat.barStock || 0)) > 0;
+    const availableAtStation = hasBreakdown ? (mat[stationField] || 0) : (mat.currentStock || 0);
+    if (direction === 'out' && availableAtStation < qty) {
       res.status(400);
       throw new Error(
-        `Insufficient stock for "${mat.name}". Available: ${mat.currentStock} ${mat.unit}, requested: ${qty}.`
+        `Insufficient ${STATION_LABELS[itemStation] || itemStation} stock for "${mat.name}". Available: ${availableAtStation} ${mat.unit}, requested: ${qty}.`
       );
     }
     const unitCost = Number(item.unitCost) >= 0 ? Number(item.unitCost) : (mat.unitCost || 0);
     const totalCost = Math.round(unitCost * qty * 100) / 100;
-    resolvedItems.push({ material: mat._id, quantity: qty, unitCost, totalCost, _doc: mat });
+    resolvedItems.push({ material: mat._id, quantity: qty, unitCost, totalCost, station: itemStation, _doc: mat });
   }
 
   const totalAmount = resolvedItems.reduce((s, i) => s + i.totalCost, 0);
@@ -144,12 +213,13 @@ const createTransaction = asyncHandler(async (req, res) => {
   const txnData = {
     voucherType,
     voucherNo: voucherNo || (await generateVoucherNo(voucherType)),
+    station: txnStation,
     supplier: supplier || undefined,
     type: direction,
     material: firstItem.material,
     quantity: firstItem.quantity,
     unitCost: firstItem.unitCost,
-    items: resolvedItems.map(({ material, quantity, unitCost, totalCost }) => ({ material, quantity, unitCost, totalCost })),
+    items: resolvedItems.map(({ material, quantity, unitCost, totalCost, station: st }) => ({ material, quantity, unitCost, totalCost, station: st })),
     reason: reason || '',
     reference: reference || '',
     notes: notes || '',
@@ -174,12 +244,13 @@ const createTransaction = asyncHandler(async (req, res) => {
     .populate('supplier', 'name')
     .populate('performedBy', 'name');
 
+  const stationLabel = STATION_LABELS[txnStation] || txnStation;
   invalidateDashboardCache();
   tg.notifyTransaction(populated, req.user);
   notify.push({
     type: 'transaction',
     title: 'New Stock Transaction',
-    message: `${req.user.name} recorded a ${populated.voucherType?.replace('_', ' ')} — ${populated.items?.length || 1} item(s)`,
+    message: `${req.user.name} recorded a ${populated.voucherType?.replace('_', ' ')} (${stationLabel}) — ${populated.items?.length || 1} item(s)`,
     icon: populated.type === 'in' ? '📥' : '📤',
     link: '/transactions',
     entityId: populated._id,
@@ -194,11 +265,13 @@ const createTransaction = asyncHandler(async (req, res) => {
     logActivity(req, {
       action: 'STOCK_TRANSACTION',
       module: 'Transactions',
-      description: `Recorded ${vLabel} #${populated.voucherNo} (${populated.type === 'in' ? 'Incoming' : 'Outgoing'}) — Total: ETB ${(populated.totalAmount || 0).toFixed(2)} — Items: ${itemNames}`,
+      description: `Recorded ${vLabel} #${populated.voucherNo} [${stationLabel}] (${populated.type === 'in' ? 'Incoming' : 'Outgoing'}) — Total: ETB ${(populated.totalAmount || 0).toFixed(2)} — Items: ${itemNames}`,
       status: 'success',
       details: {
         voucherType: populated.voucherType,
         voucherNo: populated.voucherNo,
+        station: txnStation,
+        stationLabel,
         type: populated.type,
         totalAmount: populated.totalAmount,
         supplier: populated.supplier?.name,
@@ -224,6 +297,8 @@ const updateTransaction = asyncHandler(async (req, res) => {
   const {
     voucherType = transaction.voucherType,
     voucherNo,
+    station,
+    destinationStation,
     supplier,
     items = [],
     reason,
@@ -241,6 +316,10 @@ const updateTransaction = asyncHandler(async (req, res) => {
 
   const newDirection = VOUCHER_DIRECTION[voucherType];
   const oldDirection = transaction.type || VOUCHER_DIRECTION[transaction.voucherType];
+  const txnStation =
+    normalizeStationKey(station || destinationStation) ||
+    normalizeStationKey(transaction.station) ||
+    (voucherType === 'fresh_bazaar' ? 'kitchen' : 'mainStore');
 
   if (!items.length) {
     res.status(400);
@@ -264,9 +343,20 @@ const updateTransaction = asyncHandler(async (req, res) => {
       res.status(404);
       throw new Error(`Material not found: ${matId}`);
     }
-    const unitCost = Number(item.unitCost) || mat.unitCost || 0;
-    const totalCost = unitCost * Number(item.quantity);
-    resolvedItems.push({ material: mat._id, quantity: Number(item.quantity), unitCost, totalCost, _doc: mat });
+    const qty = Number(item.quantity);
+    const itemStation = normalizeStationKey(item.station) || txnStation;
+    const stationField = itemStation === 'kitchen' ? 'kitchenStock' : itemStation === 'bar' ? 'barStock' : 'mainStoreStock';
+    const hasBreakdown = ((mat.mainStoreStock || 0) + (mat.kitchenStock || 0) + (mat.barStock || 0)) > 0;
+    const availableAtStation = hasBreakdown ? (mat[stationField] || 0) : (mat.currentStock || 0);
+    if (newDirection === 'out' && availableAtStation < qty) {
+      res.status(400);
+      throw new Error(
+        `Insufficient ${STATION_LABELS[itemStation] || itemStation} stock for "${mat.name}". Available: ${availableAtStation} ${mat.unit}, requested: ${qty}.`
+      );
+    }
+    const unitCost = Number(item.unitCost) >= 0 ? Number(item.unitCost) : (mat.unitCost || 0);
+    const totalCost = Math.round(unitCost * qty * 100) / 100;
+    resolvedItems.push({ material: mat._id, quantity: qty, unitCost, totalCost, station: itemStation, _doc: mat });
   }
 
   // 4. Update transaction document
@@ -285,12 +375,13 @@ const updateTransaction = asyncHandler(async (req, res) => {
 
   transaction.voucherType = voucherType;
   if (voucherNo) transaction.voucherNo = voucherNo;
+  transaction.station = txnStation;
   transaction.supplier = supplier || undefined;
   transaction.type = newDirection;
   transaction.material = firstItem.material;
   transaction.quantity = firstItem.quantity;
   transaction.unitCost = firstItem.unitCost;
-  transaction.items = resolvedItems.map(({ material, quantity, unitCost, totalCost }) => ({ material, quantity, unitCost, totalCost }));
+  transaction.items = resolvedItems.map(({ material, quantity, unitCost, totalCost, station: st }) => ({ material, quantity, unitCost, totalCost, station: st }));
   transaction.reason = reason || '';
   transaction.reference = reference || '';
   transaction.notes = notes || '';
@@ -340,13 +431,8 @@ const deleteTransaction = asyncHandler(async (req, res) => {
     for (const item of itemsToReverse) {
       const mat = await RawMaterial.findById(item.material);
       if (mat) {
-        if (direction === 'in') {
-          mat.mainStoreStock = Math.max(0, (mat.mainStoreStock || 0) - item.quantity);
-          mat.currentStock = Math.max(0, (mat.currentStock || 0) - item.quantity);
-        } else {
-          mat.mainStoreStock = (mat.mainStoreStock || 0) + item.quantity;
-          mat.currentStock = (mat.currentStock || 0) + item.quantity;
-        }
+        const itemStation = resolveVoucherItemStation(item, transaction, mat);
+        adjustStationStock(mat, itemStation, direction === 'in' ? -item.quantity : item.quantity);
         if (req.user) {
           mat.updatedBy = req.user._id || null;
           mat.updatedByName = req.user.name || mat.updatedByName;
@@ -395,13 +481,8 @@ const bulkDeleteTransactions = asyncHandler(async (req, res) => {
       for (const item of items) {
         const mat = await RawMaterial.findById(item.material);
         if (mat) {
-          if (direction === 'in') {
-            mat.mainStoreStock = Math.max(0, (mat.mainStoreStock || 0) - item.quantity);
-            mat.currentStock = Math.max(0, (mat.currentStock || 0) - item.quantity);
-          } else {
-            mat.mainStoreStock = (mat.mainStoreStock || 0) + item.quantity;
-            mat.currentStock = (mat.currentStock || 0) + item.quantity;
-          }
+          const itemStation = resolveVoucherItemStation(item, transaction, mat);
+          adjustStationStock(mat, itemStation, direction === 'in' ? -item.quantity : item.quantity);
           if (req.user) {
             mat.updatedBy = req.user._id || null;
             mat.updatedByName = req.user.name || mat.updatedByName;
@@ -435,7 +516,8 @@ const restoreTransaction = asyncHandler(async (req, res) => {
     for (const item of items) {
       const mat = await RawMaterial.findById(item.material);
       if (mat) {
-        mat.currentStock += direction === 'in' ? item.quantity : -item.quantity;
+        const itemStation = resolveVoucherItemStation(item, transaction, mat);
+        adjustStationStock(mat, itemStation, direction === 'in' ? item.quantity : -item.quantity);
         if (req.user) {
           mat.updatedBy = req.user._id || null;
           mat.updatedByName = req.user.name || mat.updatedByName;
@@ -556,6 +638,7 @@ const advanceTransaction = asyncHandler(async (req, res) => {
     for (const item of stockItems) {
       const mat = await RawMaterial.findById(item.material);
       if (mat) {
+        const itemStation = resolveVoucherItemStation(item, txn, mat);
         if (direction === 'in') {
           // ── Weighted Average Cost (WAC) ──────────────────────────
           // newUnitCost = (oldStock × oldCost + inQty × inCost) / (oldStock + inQty)
@@ -570,32 +653,9 @@ const advanceTransaction = asyncHandler(async (req, res) => {
             // Round to 4 decimal places to avoid floating-point noise
             mat.unitCost = Math.round(mat.unitCost * 10000) / 10000;
           }
-          // Determine destination station:
-          // 1. Fresh Bazaar receiving enters Kitchen directly!
-          // 2. If item/txn specifies station 'kitchen' or material storeLocation is Kitchen Station -> kitchenStock
-          // 3. If item/txn specifies station 'bar' or material storeLocation is Bar Station -> barStock
-          // 4. Default: enters Main Store Warehouse
-          const itemStation = item.station || txn.destinationStation || '';
-          const matLoc = String(mat.storeLocation || '').toLowerCase();
-          const isKitchenDest =
-            txn.voucherType === 'fresh_bazaar' ||
-            itemStation === 'kitchen' ||
-            (matLoc.includes('kitchen') && !matLoc.includes('main'));
-          const isBarDest =
-            itemStation === 'bar' ||
-            (matLoc.includes('bar') && !matLoc.includes('main'));
-
-          if (isKitchenDest) {
-            mat.kitchenStock = (mat.kitchenStock || 0) + inQty;
-          } else if (isBarDest) {
-            mat.barStock = (mat.barStock || 0) + inQty;
-          } else {
-            mat.mainStoreStock = (mat.mainStoreStock || 0) + inQty;
-          }
-          mat.currentStock = (mat.mainStoreStock || 0) + (mat.kitchenStock || 0) + (mat.barStock || 0);
+          adjustStationStock(mat, itemStation, inQty);
         } else {
-          mat.mainStoreStock = Math.max(0, (mat.mainStoreStock || 0) - item.quantity);
-          mat.currentStock = Math.max(0, (mat.currentStock || 0) - item.quantity);
+          adjustStationStock(mat, itemStation, -item.quantity);
         }
         if (req.user) {
           mat.updatedBy = req.user._id || null;
@@ -614,13 +674,8 @@ const advanceTransaction = asyncHandler(async (req, res) => {
       for (const item of stockItems) {
         const mat = await RawMaterial.findById(item.material);
         if (mat) {
-          if (direction === 'in') {
-            mat.mainStoreStock = Math.max(0, (mat.mainStoreStock || 0) - item.quantity);
-            mat.currentStock = Math.max(0, (mat.currentStock || 0) - item.quantity);
-          } else {
-            mat.mainStoreStock = (mat.mainStoreStock || 0) + item.quantity;
-            mat.currentStock = (mat.currentStock || 0) + item.quantity;
-          }
+          const itemStation = resolveVoucherItemStation(item, txn, mat);
+          adjustStationStock(mat, itemStation, direction === 'in' ? -item.quantity : item.quantity);
           if (req.user) {
             mat.updatedBy = req.user._id || null;
             mat.updatedByName = req.user.name || mat.updatedByName;

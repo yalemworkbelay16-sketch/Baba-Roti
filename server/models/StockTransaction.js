@@ -107,6 +107,7 @@ const stockTransactionSchema = new mongoose.Schema(
 
     items: [lineItemSchema],
 
+    station:  { type: String, default: 'mainStore' },
     supplier: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier' },
     reason:    { type: String, trim: true, default: '' },
     reference: { type: String, trim: true, default: '' },
