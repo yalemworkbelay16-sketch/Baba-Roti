@@ -67,19 +67,23 @@ export function renderMessageWithMentions(message, mentions = []) {
     .filter(Boolean)
     .sort((a, b) => b.length - a.length);
 
-  if (!names.length && !text.includes('@')) {
-    return text;
-  }
-
   const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const patternStr = escaped.length
-    ? `(@(?:${escaped.join('|')})|@[A-Za-z][A-Za-z0-9_.-]*)`
-    : '(@[A-Za-z][A-Za-z0-9_.-]*)';
-  const regex = new RegExp(patternStr, 'gi');
+  const mentionPattern = escaped.length
+    ? `@(?:${escaped.join('|')})|@[A-Za-z][A-Za-z0-9_.-]*`
+    : '@[A-Za-z][A-Za-z0-9_.-]*';
+  const regex = new RegExp(`(\\*\\*[^*]+\\*\\*|${mentionPattern})`, 'gi');
 
   const parts = text.split(regex);
   return parts.map((part, idx) => {
-    if (part && part.startsWith('@')) {
+    if (!part) return null;
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-extrabold text-ink-950 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('@')) {
       return (
         <span
           key={idx}
@@ -358,7 +362,7 @@ export default function AnnouncementCard({
         </div>
 
         {/* Message Body */}
-        <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px]' : 'text-[13.5px] sm:text-sm'}`}>
+        <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px] line-clamp-3' : 'text-[13.5px] sm:text-sm'}`}>
           {renderMessageWithMentions(announcement.message, mentions)}
         </p>
 

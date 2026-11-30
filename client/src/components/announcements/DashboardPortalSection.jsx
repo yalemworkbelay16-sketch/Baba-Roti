@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Megaphone, Plus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp,
@@ -28,7 +28,6 @@ export default function DashboardPortalSection({ compact = false }) {
       const res = await api.get('/announcements/portal', { params: { scope: 'feed' } });
       const rows = Array.isArray(res.data) ? res.data : [];
       setAnnouncements(rows);
-      setActiveIndex((idx) => (rows.length > 0 ? Math.min(idx, rows.length - 1) : 0));
     } catch {
       // silent
     }
@@ -46,6 +45,19 @@ export default function DashboardPortalSection({ compact = false }) {
     };
   }, [fetchPortal]);
 
+  // Only show UNREAD / UNACKNOWLEDGED announcements on Dashboard.
+  // Once read/acknowledged, they remain accessible in /information-portal so the main Dashboard stays unobstructed.
+  const unreadAnnouncements = useMemo(
+    () => announcements.filter((a) => !a.isAcknowledged),
+    [announcements]
+  );
+
+  useEffect(() => {
+    setActiveIndex((idx) =>
+      unreadAnnouncements.length > 0 ? Math.min(idx, unreadAnnouncements.length - 1) : 0
+    );
+  }, [unreadAnnouncements.length]);
+
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -62,20 +74,22 @@ export default function DashboardPortalSection({ compact = false }) {
     setAckLoadingId(ann._id);
     try {
       await api.post(`/announcements/${ann._id}/acknowledge`);
-      await fetchPortal();
+      setAnnouncements((prev) =>
+        prev.map((a) => (a._id === ann._id ? { ...a, isAcknowledged: true } : a))
+      );
       window.dispatchEvent(new CustomEvent('announcements:refresh'));
     } finally {
       setAckLoadingId(null);
     }
   };
 
-  if (announcements.length === 0 && !canManage) return null;
+  // Hide Dashboard banner completely once all notices are read
+  if (unreadAnnouncements.length === 0) return null;
 
-  const urgentCount = announcements.filter((a) => a.priority === 'urgent').length;
-  const mediumCount = announcements.filter((a) => a.priority === 'medium').length;
-  const normalCount = announcements.filter((a) => a.priority === 'normal').length;
-  const unreadCount = announcements.filter((a) => !a.isAcknowledged).length;
-  const currentAnn = announcements[activeIndex] || announcements[0] || null;
+  const urgentCount = unreadAnnouncements.filter((a) => a.priority === 'urgent').length;
+  const mediumCount = unreadAnnouncements.filter((a) => a.priority === 'medium').length;
+  const normalCount = unreadAnnouncements.filter((a) => a.priority === 'normal').length;
+  const currentAnn = unreadAnnouncements[activeIndex] || unreadAnnouncements[0] || null;
 
   return (
     <section className="rounded-2xl border border-ink-200/80 dark:border-[#1b2f5e] bg-white/95 dark:bg-[#07112b] px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-soft space-y-2.5">
@@ -89,7 +103,6 @@ export default function DashboardPortalSection({ compact = false }) {
             Information Portal
           </h2>
 
-          {/* Priority Count Summary Pills */}
           <div className="flex items-center gap-1">
             {urgentCount > 0 && (
               <span className="rounded-full bg-red-100 dark:bg-red-950/70 border border-red-300 dark:border-red-500/40 px-2 py-0.5 text-[10px] font-extrabold text-red-700 dark:text-red-300">
@@ -106,11 +119,9 @@ export default function DashboardPortalSection({ compact = false }) {
                 {normalCount} Normal
               </span>
             )}
-            {unreadCount > 0 && (
-              <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                {unreadCount} New
-              </span>
-            )}
+            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+              {unreadAnnouncements.length} Unread
+            </span>
           </div>
 
           {collapsed && currentAnn && (
@@ -121,25 +132,24 @@ export default function DashboardPortalSection({ compact = false }) {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Carousel Pager when multiple announcements exist */}
-          {!collapsed && announcements.length > 1 && (
+          {!collapsed && unreadAnnouncements.length > 1 && (
             <div className="inline-flex items-center gap-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-ink-50/70 dark:bg-[#0b183d] px-1.5 py-0.5 text-[11px] font-bold text-ink-700 dark:text-slate-200">
               <button
                 type="button"
-                onClick={() => setActiveIndex((i) => (i - 1 + announcements.length) % announcements.length)}
+                onClick={() => setActiveIndex((i) => (i - 1 + unreadAnnouncements.length) % unreadAnnouncements.length)}
                 className="rounded-lg p-1 hover:bg-white dark:hover:bg-white/10 transition"
-                title="Previous announcement"
+                title="Previous unread announcement"
               >
                 <ChevronLeft size={13} />
               </button>
               <span className="px-1 tabular-nums">
-                {activeIndex + 1} / {announcements.length}
+                {activeIndex + 1} / {unreadAnnouncements.length}
               </span>
               <button
                 type="button"
-                onClick={() => setActiveIndex((i) => (i + 1) % announcements.length)}
+                onClick={() => setActiveIndex((i) => (i + 1) % unreadAnnouncements.length)}
                 className="rounded-lg p-1 hover:bg-white dark:hover:bg-white/10 transition"
-                title="Next announcement"
+                title="Next unread announcement"
               >
                 <ChevronRight size={13} />
               </button>
@@ -164,7 +174,7 @@ export default function DashboardPortalSection({ compact = false }) {
             type="button"
             onClick={toggleCollapsed}
             className="inline-flex items-center gap-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0d1c45] px-2 py-1 text-[11px] font-semibold text-ink-600 dark:text-slate-300 hover:bg-ink-50 transition"
-            title={collapsed ? 'Expand announcement preview' : 'Minimize bar so dashboard stays full-height'}
+            title={collapsed ? 'Expand unread notice' : 'Minimize bar'}
           >
             {collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
             <span className="hidden sm:inline">{collapsed ? 'Show' : 'Hide'}</span>
@@ -172,26 +182,20 @@ export default function DashboardPortalSection({ compact = false }) {
         </div>
       </div>
 
-      {/* Single Active Announcement Card (Never stacks vertically onto KPI cards) */}
-      {!collapsed && (
-        currentAnn ? (
-          <AnnouncementCard
-            key={currentAnn._id}
-            announcement={currentAnn}
-            currentUserId={user?._id}
-            compact={true}
-            allowReply={true}
-            onAcknowledge={handleAcknowledge}
-            acknowledgingId={ackLoadingId}
-            onAnnouncementUpdated={(updated) => {
-              setAnnouncements((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
-            }}
-          />
-        ) : (
-          <div className="rounded-xl border border-dashed border-ink-200 dark:border-[#1e3a73] py-3 text-center text-xs text-ink-400">
-            No active announcements today. Click <strong>Post</strong> to inform your team.
-          </div>
-        )
+      {/* Single Unread Announcement Card (clamped cleanly; disappears once read) */}
+      {!collapsed && currentAnn && (
+        <AnnouncementCard
+          key={currentAnn._id}
+          announcement={currentAnn}
+          currentUserId={user?._id}
+          compact={true}
+          allowReply={true}
+          onAcknowledge={handleAcknowledge}
+          acknowledgingId={ackLoadingId}
+          onAnnouncementUpdated={(updated) => {
+            setAnnouncements((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
+          }}
+        />
       )}
     </section>
   );
