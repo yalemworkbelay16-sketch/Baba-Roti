@@ -1578,20 +1578,24 @@ async function notifyAnnouncementRecipientsTelegram({
     const empMap = new Map(employees.map((e) => [String(e._id), e]));
 
     const priorityMeta = {
-      urgent: { icon: '🔴', label: 'URGENT (Action Required)' },
-      medium: { icon: '🟡', label: 'MEDIUM PRIORITY' },
-      normal: { icon: '🟢', label: 'NORMAL NOTICE' },
-    }[announcement.priority] || { icon: '📢', label: 'ANNOUNCEMENT' };
+      urgent: { icon: '🔴', label: 'URGENT' },
+      medium: { icon: '🟡', label: 'MEDIUM' },
+      normal: { icon: '🟢', label: 'NORMAL' },
+    }[announcement.priority] || { icon: '📢', label: 'NOTICE' };
 
-    const actionHeader =
+    const actionBadge =
       actionType === 'forward'
-        ? '↪️ <b>ANNOUNCEMENT FORWARDED TO YOU</b>'
+        ? '↪️ Forwarded'
         : actionType === 'reply_mention'
-          ? '💬 <b>YOU WERE MENTIONED IN STAFF CHAT</b>'
-          : '📣 <b>YOU WERE MENTIONED IN AN ANNOUNCEMENT</b>';
+          ? '💬 Staff Chat Mention'
+          : '📣 Mentioned You';
 
-    const cleanBody = String(announcement.message || '').replace(/\*\*/g, '').trim();
-    const highlightExcerpt = cleanBody.length > 260 ? `${cleanBody.slice(0, 260)}…` : cleanBody;
+    // Collapse multiple blank lines/whitespace into a clean, compact highlight snippet
+    const cleanBody = String(announcement.message || '')
+      .replace(/\*\*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const highlightExcerpt = cleanBody.length > 110 ? `${cleanBody.slice(0, 110)}…` : cleanBody;
     const basePortalUrl = (process.env.PUBLIC_URL || 'https://baba-roti-1.app.aletcloud.com').replace(/\/+$/, '');
     const portalLink = `${basePortalUrl}/information-portal${announcement._id ? `?highlight=${announcement._id}` : ''}`;
 
@@ -1601,29 +1605,20 @@ async function notifyAnnouncementRecipientsTelegram({
       return cleaned.split(/\s+/)[0];
     };
 
-    const noteLine = note ? `\n💬 <b>Note from ${escapeHtml(actorName)}:</b> <i>"${escapeHtml(note)}"</i>\n` : '';
+    const noteLine = note ? `💬 <i>"${escapeHtml(String(note).trim().slice(0, 80))}"</i>\n` : '';
     const buildNoticeBody = (greetingHeader, extraFooter = '') =>
-      `<b>👋 ${escapeHtml(greetingHeader)}</b>\n\n` +
-      `🏨 <b>${HOTEL} — Information Portal</b>\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `${actionHeader}\n\n` +
-      `🧑‍💼 <b>From:</b> ${escapeHtml(actorName)}\n` +
-      `${priorityMeta.icon} <b>Priority:</b> <b>${priorityMeta.label}</b>\n` +
-      `📌 <b>Title:</b> <b>${escapeHtml(announcement.title)}</b>\n\n` +
-      `✨ <b><u>Highlighted Message:</u></b>\n` +
+      `👋 <b>${escapeHtml(greetingHeader)}</b>\n\n` +
+      `${priorityMeta.icon} <b>${priorityMeta.label}</b> · <b>${escapeHtml(announcement.title)}</b>\n` +
       `<blockquote>${escapeHtml(highlightExcerpt)}</blockquote>\n` +
       noteLine +
-      `\n⚠️ <b><u>REQUIRED ACTION:</u></b>\n` +
-      `Please log in to the <b>Baba Roti System</b> immediately, open the <b>Information Portal</b>, and read &amp; acknowledge <b>all announcements</b>.\n\n` +
-      `🔗 <a href="${portalLink}">Open Information Portal in System</a>\n` +
-      extraFooter +
-      `━━━━━━━━━━━━━━━━━━━━\n` +
-      `🕐 <i>${now()}</i>`;
+      `👉 Open <b>Information Portal</b> to read all notices: <a href="${portalLink}">Open System</a>\n` +
+      `<i>${actionBadge} by ${escapeHtml(actorName)}</i>` +
+      extraFooter;
 
     let sent = 0;
     const unlinked = [];
     const sentToChatIds = new Set();
-    const deliveryLines = [];
+    const deliveryTags = [];
 
     for (const u of users) {
       const firstName = formatFirstName(u.name);
@@ -1653,7 +1648,7 @@ async function notifyAnnouncementRecipientsTelegram({
 
       if (!targetChatId || permanentlySuppressedChats.has(targetChatId)) {
         unlinked.push(u.name || 'Staff');
-        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Portal only (no Telegram linked)</i>`);
+        deliveryTags.push(`${escapeHtml(firstName)} (Portal)`);
         continue;
       }
 
@@ -1662,10 +1657,10 @@ async function notifyAnnouncementRecipientsTelegram({
       if (res?.ok) {
         sent += 1;
         sentToChatIds.add(targetChatId);
-        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Sent to Telegram ✅</i>`);
+        deliveryTags.push(`${escapeHtml(firstName)} ✅`);
       } else {
         unlinked.push(u.name || 'Staff');
-        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Telegram delivery failed ⚠️</i>`);
+        deliveryTags.push(`${escapeHtml(firstName)} ⚠️`);
       }
     }
 
@@ -1683,9 +1678,7 @@ async function notifyAnnouncementRecipientsTelegram({
 
     const dearNames = users.map((u) => `Dear ${formatFirstName(u.name)}`).join(', ');
     const devGreeting = `${dearNames || 'Dear Team'},`;
-    const devFooter =
-      `\n👀 <b>System Developer Monitor</b>\n` +
-      `${deliveryLines.join('\n')}\n`;
+    const devFooter = `\n👀 <i>Dev: ${deliveryTags.join(', ')}</i>`;
     const devText = buildNoticeBody(devGreeting, devFooter);
 
     for (const devChatId of devChatIds) {
