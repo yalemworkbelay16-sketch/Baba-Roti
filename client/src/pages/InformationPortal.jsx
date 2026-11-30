@@ -237,19 +237,17 @@ function StaffMultiSelectDropdown({
                     key={s._id}
                     type="button"
                     onClick={() => onToggle(s)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                      checked
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${checked
                         ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 font-semibold'
                         : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          checked
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked
                             ? 'border-blue-600 bg-blue-600 text-white'
                             : 'border-ink-300 dark:border-slate-500 bg-white dark:bg-transparent'
-                        }`}
+                          }`}
                       >
                         {checked && <Check size={11} />}
                       </span>
@@ -489,14 +487,14 @@ export default function InformationPortal() {
     e.preventDefault();
     setError('');
     if (!draft.title.trim() || !draft.message.trim()) {
-      setError('Title and message are required.');
+      setError(draft.category === 'question' ? 'Question subject and details are required.' : 'Title and message are required.');
       return;
     }
     if (draft.category === 'appreciation' && (draft.honorees || []).length === 0 && draft.mentions.length === 0) {
       setError('Please select at least 1 employee to appreciate.');
       return;
     }
-    if (draft.audienceType === 'specific' && draft.targetUsers.length === 0 && draft.mentions.length === 0 && (draft.honorees || []).length === 0) {
+    if (draft.category !== 'question' && draft.audienceType === 'specific' && draft.targetUsers.length === 0 && draft.mentions.length === 0 && (draft.honorees || []).length === 0) {
       setError('Select at least 1 staff member when posting to specific staff.');
       return;
     }
@@ -513,7 +511,7 @@ export default function InformationPortal() {
       await loadData();
       window.dispatchEvent(new CustomEvent('announcements:refresh'));
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not save announcement.');
+      setError(err.response?.data?.message || 'Could not save.');
     } finally {
       setSaving(false);
     }
@@ -550,8 +548,8 @@ export default function InformationPortal() {
   const inlineMentionMatches =
     inlineMentionQuery !== null
       ? staffList
-          .filter((s) => s.name.toLowerCase().includes(inlineMentionQuery))
-          .slice(0, 6)
+        .filter((s) => s.name.toLowerCase().includes(inlineMentionQuery))
+        .slice(0, 6)
       : [];
 
   const previewTargetUsers = staffList.filter((s) => draft.targetUsers.includes(String(s._id)));
@@ -580,7 +578,7 @@ export default function InformationPortal() {
                 </span>
               </div>
               <p className="text-xs sm:text-[13px] text-blue-100/90 mt-1">
-                Daily staff announcements, urgent alerts, photos, videos, documents &amp; live iTop-style staff chat.
+                Daily announcements, urgent alerts, photos, videos, documents &amp; live staff chat · <span className="font-bold text-violet-200">Ask your own questions anytime</span>.
               </p>
             </div>
           </div>
@@ -669,13 +667,12 @@ export default function InformationPortal() {
       {(canManage || draft.category === 'question') && composerOpen && (
         <form
           onSubmit={handleSave}
-          className={`rounded-3xl border p-5 shadow-soft space-y-4 ${
-            draft.category === 'appreciation'
+          className={`rounded-3xl border p-5 shadow-soft space-y-4 ${draft.category === 'appreciation'
               ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50/60 via-white to-yellow-50/40 dark:from-[#1f1606] dark:via-[#08132e] dark:to-[#08132e]'
               : draft.category === 'question'
                 ? 'border-2 border-violet-400 bg-gradient-to-br from-violet-50/75 via-white to-sky-50/60 dark:from-[#170d2e] dark:via-[#08132e] dark:to-[#07182d]'
                 : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
-          }`}
+            }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-100 dark:border-[#1b2f5e]">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -684,27 +681,24 @@ export default function InformationPortal() {
                   <button
                     type="button"
                     onClick={() => setDraft((d) => ({ ...d, category: 'notice', honorees: [] }))}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                      draft.category === 'notice' ? 'bg-blue-600 text-white shadow-xs' : 'text-ink-600 dark:text-slate-300'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${draft.category === 'notice' ? 'bg-blue-600 text-white shadow-xs' : 'text-ink-600 dark:text-slate-300'
+                      }`}
                   >
                     <Megaphone size={13} /> Daily Notice
                   </button>
                   <button
                     type="button"
                     onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], 0, d))}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                      draft.category === 'appreciation' ? 'bg-amber-500 text-amber-950 shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${draft.category === 'appreciation' ? 'bg-amber-500 text-amber-950 shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
+                      }`}
                   >
                     <Award size={13} /> Staff Appreciation
                   </button>
                   <button
                     type="button"
                     onClick={() => setDraft((d) => ({ ...d, category: 'question', questionMood: d.questionMood || 'curious', questionStatus: d.questionStatus || 'open', showOnLogin: false, requireAcknowledge: false, pinned: false }))}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                      draft.category === 'question' ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
-                    }`}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${draft.category === 'question' ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
+                      }`}
                   >
                     <HelpCircle size={13} /> Ask Question
                   </button>
@@ -805,11 +799,10 @@ export default function InformationPortal() {
                         key={badge}
                         type="button"
                         onClick={() => setDraft((d) => ({ ...d, awardBadge: badge }))}
-                        className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
-                          active
+                        className={`rounded-full border px-3 py-1 text-xs font-bold transition ${active
                             ? 'border-amber-500 bg-amber-500 text-amber-950 shadow-2xs'
                             : 'border-amber-300/70 dark:border-amber-500/40 bg-white dark:bg-[#0b183d] text-amber-800 dark:text-amber-200 hover:bg-amber-100'
-                        }`}
+                          }`}
                       >
                         {badge}
                       </button>
@@ -832,11 +825,10 @@ export default function InformationPortal() {
                       key={m.key}
                       type="button"
                       onClick={() => setDraft((d) => ({ ...d, questionMood: m.key }))}
-                      className={`group flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${
-                        selected
+                      className={`group flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${selected
                           ? m.activeOptionCls
                           : 'border-ink-200 dark:border-[#1e3a73] bg-white/90 dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:border-violet-300 hover:bg-violet-50/40 dark:hover:bg-[#121f4a]'
-                      }`}
+                        }`}
                     >
                       <div className="flex w-full items-center justify-between">
                         <span className="text-xl leading-none transition-transform group-hover:scale-110">{m.emoji}</span>
@@ -877,11 +869,10 @@ export default function InformationPortal() {
                           requireAcknowledge: opt.key === 'urgent' ? true : d.requireAcknowledge,
                         }))
                       }
-                      className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
-                        selected
+                      className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${selected
                           ? opt.active
                           : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
-                      }`}
+                        }`}
                     >
                       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
                         <Icon size={16} />
@@ -938,18 +929,16 @@ export default function InformationPortal() {
                 <button
                   type="button"
                   onClick={() => setDraft((d) => ({ ...d, audienceType: 'all', targetUsers: [] }))}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                    draft.audienceType === 'all' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${draft.audienceType === 'all' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
+                    }`}
                 >
                   <Users size={13} /> {draft.category === 'question' ? 'Public Q&A (All Staff)' : 'All Employees'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDraft((d) => ({ ...d, audienceType: 'specific' }))}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                    draft.audienceType === 'specific' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${draft.audienceType === 'specific' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
+                    }`}
                 >
                   <UserCheck size={13} /> {draft.category === 'question' ? `Private to Support (${draft.targetUsers.length})` : `Specific Staff (${draft.targetUsers.length})`}
                 </button>
@@ -1104,11 +1093,10 @@ export default function InformationPortal() {
             <button
               type="submit"
               disabled={saving}
-              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition ${
-                draft.category === 'question'
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition ${draft.category === 'question'
                   ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500'
                   : 'bg-blue-600 hover:bg-blue-700'
-              }`}
+                }`}
             >
               <Send size={14} />
               {saving
@@ -1140,11 +1128,10 @@ export default function InformationPortal() {
               key={tab.key}
               type="button"
               onClick={() => setPriorityFilter(tab.key)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                priorityFilter === tab.key
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${priorityFilter === tab.key
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-ink-50 dark:bg-[#0d1c45] text-ink-600 dark:text-slate-300 hover:bg-ink-100'
-              }`}
+                }`}
             >
               {tab.label}
             </button>

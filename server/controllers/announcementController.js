@@ -134,6 +134,7 @@ const getStaffOptions = asyncHandler(async (req, res) => {
 const getPortalAnnouncements = asyncHandler(async (req, res) => {
   const { scope = 'feed', priority = '' } = req.query;
   const adminManage = scope === 'manage' && isAdminOrDev(req.user);
+  const uid = String(req.user._id);
 
   const query = {};
   if (!adminManage) {
@@ -155,7 +156,12 @@ const getPortalAnnouncements = asyncHandler(async (req, res) => {
 
   const filtered = adminManage
     ? docs
-    : docs.filter((d) => isAnnouncementCurrentlyValid(d) && canUserSeeAnnouncement(d, req.user));
+    : docs.filter((d) => {
+        if (!isAnnouncementCurrentlyValid(d)) return false;
+        // Question authors always see their own questions
+        if (d.category === 'question' && d.postedBy && String(d.postedBy?._id || d.postedBy) === uid) return true;
+        return canUserSeeAnnouncement(d, req.user);
+      });
 
   const sorted = sortAnnouncements(filtered).map((d) => formatForUser(d, req.user._id));
   res.json(sorted);
