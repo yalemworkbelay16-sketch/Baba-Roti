@@ -1578,21 +1578,33 @@ async function notifyAnnouncementRecipientsTelegram({
     const empMap = new Map(employees.map((e) => [String(e._id), e]));
 
     const isAppreciation = announcement.category === 'appreciation';
+    const isQuestion = announcement.category === 'question';
+    const QUESTION_MOOD_META = {
+      curious: { icon: '🤔', label: 'QUICK QUESTION' },
+      stuck: { icon: '🆘', label: 'NEED URGENT HELP' },
+      bug: { icon: '🐞', label: 'SYSTEM ISSUE' },
+      idea: { icon: '💡', label: 'IDEA / SUGGESTION' },
+      support: { icon: '🙏', label: 'SUPPORT REQUEST' },
+    };
     const priorityMeta = isAppreciation
       ? { icon: '🏆', label: announcement.awardBadge ? `APPRECIATION · ${announcement.awardBadge.toUpperCase()}` : 'STAFF APPRECIATION AWARD' }
-      : ({
-        urgent: { icon: '🔴', label: 'URGENT' },
-        medium: { icon: '🟡', label: 'MEDIUM' },
-        normal: { icon: '🟢', label: 'NORMAL' },
-      }[announcement.priority] || { icon: '📢', label: 'NOTICE' });
+      : isQuestion
+        ? (QUESTION_MOOD_META[announcement.questionMood] || { icon: '❓', label: 'STAFF QUESTION' })
+        : ({
+          urgent: { icon: '🔴', label: 'URGENT' },
+          medium: { icon: '🟡', label: 'MEDIUM' },
+          normal: { icon: '🟢', label: 'NORMAL' },
+        }[announcement.priority] || { icon: '📢', label: 'NOTICE' });
 
     const actionBadge = isAppreciation
       ? '🏆 Honored & Recognized'
-      : actionType === 'forward'
-        ? '↪️ Forwarded'
-        : actionType === 'reply_mention'
-          ? '💬 Staff Chat Mention'
-          : '📣 Mentioned You';
+      : isQuestion
+        ? '❓ Asked in Information Portal'
+        : actionType === 'forward'
+          ? '↪️ Forwarded'
+          : actionType === 'reply_mention'
+            ? '💬 Staff Chat Mention'
+            : '📣 Mentioned You';
 
     // Collapse multiple blank lines/whitespace into a clean, compact highlight snippet
     const cleanBody = String(announcement.message || '')

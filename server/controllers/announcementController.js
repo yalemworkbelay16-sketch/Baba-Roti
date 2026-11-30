@@ -31,8 +31,9 @@ function isAnnouncementCurrentlyValid(doc) {
 function canUserSeeAnnouncement(doc, user) {
   if (!doc || !user) return false;
   if (isAdminOrDev(user)) return true;
-  if (doc.audienceType === 'all') return true;
   const uid = String(user._id);
+  if (doc.postedBy && String(doc.postedBy?._id || doc.postedBy) === uid) return true;
+  if (doc.audienceType === 'all') return true;
   const inTargets = (doc.targetUsers || []).some((u) => String(u?._id || u) === uid);
   const inMentions = (doc.mentions || []).some((u) => String(u?._id || u) === uid);
   const inHonorees = (doc.honorees || []).some((u) => String(u?._id || u) === uid);
@@ -192,16 +193,13 @@ const getPendingEnforcement = asyncHandler(async (req, res) => {
 
 // ── POST /api/announcements ───────────────────────────────────────────
 const createAnnouncement = asyncHandler(async (req, res) => {
-  if (!isAdminOrDev(req.user)) {
-    res.status(403);
-    throw new Error('Only System Admin or System Developer can post announcements.');
-  }
-
   const {
     title,
     message,
     priority = 'normal',
     category = 'notice',
+    questionMood = '',
+    questionStatus = '',
     awardBadge = '',
     honorees = [],
     audienceType = 'all',
@@ -215,15 +213,24 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     expiresAt = null,
   } = req.body;
 
-  if (!String(title || '').trim() || !String(message || '').trim()) {
-    res.status(400);
-    throw new Error('Announcement title and message are required.');
+  const normalizedCategory = ['appreciation', 'question'].includes(category) ? category : 'notice';
+  if (normalizedCategory !== 'question' && !isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can post announcements.');
   }
 
-  const normalizedCategory = category === 'appreciation' ? 'appreciation' : 'notice';
+  if (!String(title || '').trim() || !String(message || '').trim()) {
+    res.status(400);
+    throw new Error(
+      normalizedCategory === 'question'
+        ? 'Question subject and details are required.'
+        : 'Announcement title and message are required.'
+    );
+  }
+
   const normalizedPriority = ['urgent', 'medium', 'normal'].includes(priority) ? priority : 'normal';
   const normalizedAudience = audienceType === 'specific' ? 'specific' : 'all';
-  const cleanHonorees = sanitizeIdArray(honorees);
+  const cleanHonorees = normalizedCategory === 'appreciation' ? sanitizeIdArray(honorees) : [];
   const cleanTargets = normalizedAudience === 'specific' ? sanitizeIdArray(targetUsers) : [];
   const cleanMentions = await resolveInlineMentions(message, mentions);
   const cleanAttachments = formatAttachmentsList(attachments);
@@ -243,29 +250,39 @@ const createAnnouncement = asyncHandler(async (req, res) => {
       ? 'System Developer'
       : req.user.role === 'admin'
         ? 'Administrator'
-        : req.user.name;
+        : req.user.role || req.user.name;
+
+  const isQuestion = normalizedCategory === 'question';
+  const cleanMood = isQuestion ? String(questionMood || 'curious').trim() : '';
+  const cleanStatus = isQuestion ? (questionStatus === 'answered' ? 'answered' : 'open') : '';
 
   const doc = await Announcement.create({
     title: String(title).trim(),
     message: String(message).trim(),
-    priority: normalizedPriority,
+    priority: isQuestion && cleanMood === 'stuck' ? 'medium' : normalizedPriority,
     category: normalizedCategory,
-    awardBadge: String(awardBadge || '').trim(),
+    questionMood: cleanMood,
+    questionStatus: cleanStatus,
+    awardBadge: normalizedCategory === 'appreciation' ? String(awardBadge || '').trim() : '',
     honorees: cleanHonorees,
     audienceType: normalizedAudience,
     targetUsers: cleanTargets,
     mentions: cleanMentions,
     attachments: cleanAttachments,
-    requireAcknowledge:
-      requireAcknowledge !== undefined ? Boolean(requireAcknowledge) : normalizedPriority === 'urgent',
-    showOnLogin: showOnLogin !== undefined ? Boolean(showOnLogin) : true,
-    pinned: Boolean(pinned),
+    requireAcknowledge: isQuestion
+      ? false
+      : (requireAcknowledge !== undefined ? Boolean(requireAcknowledge) : normalizedPriority === 'urgent'),
+    showOnLogin: isQuestion ? false : (showOnLogin !== undefined ? Boolean(showOnLogin) : true),
+    pinned: isAdminOrDev(req.user) ? Boolean(pinned) : false,
     isActive: true,
     activeDate: activeDate !== undefined ? String(activeDate).trim() : getLocalDateKey(),
     expiresAt: expiresAt ? new Date(expiresAt) : null,
     postedBy: req.user._id,
     postedByName: req.user.name || postedByRoleLabel,
-    postedByRole: req.user.role || 'admin',
+    postedByRole: req.user.role || 'staff',
+    acknowledgedBy: isQuestion
+      ? [{ user: req.user._id, userName: req.user.name || 'Staff', userRole: req.user.role || '', at: new Date() }]
+      : [],
   });
 
   const populated = await Announcement.findById(doc._id)
@@ -282,17 +299,22 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     ...cleanHonorees.map((id) => String(id)),
   ]);
   const targetUserIds = normalizedAudience === 'specific' ? Array.from(recipientSet) : [];
-  const severity =
-    normalizedPriority === 'urgent' ? 'error' : normalizedPriority === 'medium' ? 'warning' : 'success';
+  const severity = isQuestion
+    ? (cleanMood === 'stuck' || cleanMood === 'bug' ? 'warning' : 'info')
+    : (normalizedPriority === 'urgent' ? 'error' : normalizedPriority === 'medium' ? 'warning' : 'success');
   const icon = normalizedCategory === 'appreciation'
     ? '🏆'
-    : (normalizedPriority === 'urgent' ? '🚨' : normalizedPriority === 'medium' ? '📢' : '💬');
+    : isQuestion
+      ? '❓'
+      : (normalizedPriority === 'urgent' ? '🚨' : normalizedPriority === 'medium' ? '📢' : '💬');
 
   notify.push({
     type: 'announcement',
     title: normalizedCategory === 'appreciation'
       ? `🏆 ${populated.title}`
-      : `${normalizedPriority === 'urgent' ? 'URGENT: ' : ''}${populated.title}`,
+      : isQuestion
+        ? `❓ ${req.user.name}: ${populated.title}`
+        : `${normalizedPriority === 'urgent' ? 'URGENT: ' : ''}${populated.title}`,
     message: populated.message.slice(0, 180),
     icon,
     link: '/information-portal',
@@ -303,10 +325,23 @@ const createAnnouncement = asyncHandler(async (req, res) => {
   });
 
   // Send direct Telegram Bot highlight & guidance DM to each mentioned/targeted employee
-  if (recipientSet.size > 0) {
+  // For questions with no specific @mentions yet, automatically notify active Admins/Devs too.
+  let tgRecipients = Array.from(recipientSet).filter((id) => id !== String(req.user._id));
+  if (isQuestion && tgRecipients.length === 0) {
+    const supportStaff = await User.find({
+      role: { $in: ['admin', 'dev'] },
+      isActive: { $ne: false },
+      _id: { $ne: req.user._id },
+    })
+      .select('_id')
+      .lean();
+    tgRecipients = supportStaff.map((u) => String(u._id));
+  }
+
+  if (tgRecipients.length > 0) {
     tg.notifyAnnouncementRecipientsTelegram({
       announcement: populated,
-      recipientUserIds: Array.from(recipientSet),
+      recipientUserIds: tgRecipients,
       actorName: req.user.name || postedByRoleLabel,
       actionType: 'mention',
     }).catch(() => { });
@@ -314,13 +349,16 @@ const createAnnouncement = asyncHandler(async (req, res) => {
 
   try {
     logActivity(req, {
-      action: 'CREATE_ANNOUNCEMENT',
+      action: isQuestion ? 'CREATE_QUESTION' : 'CREATE_ANNOUNCEMENT',
       module: 'Information Portal',
-      description: `Posted ${normalizedPriority.toUpperCase()} announcement "${populated.title}" (${normalizedAudience === 'all' ? 'All Employees' : `${recipientSet.size} staff member(s)`})`,
+      description: isQuestion
+        ? `${req.user.name} asked a question "${populated.title}" (mood: ${cleanMood || 'curious'})`
+        : `Posted ${normalizedPriority.toUpperCase()} announcement "${populated.title}" (${normalizedAudience === 'all' ? 'All Employees' : `${recipientSet.size} staff member(s)`})`,
       status: normalizedPriority === 'urgent' ? 'warning' : 'success',
       details: {
         announcementId: populated._id,
-        priority: normalizedPriority,
+        category: normalizedCategory,
+        priority: doc.priority,
         audienceType: normalizedAudience,
         targetCount: cleanTargets.length,
         mentionCount: cleanMentions.length,
@@ -333,15 +371,17 @@ const createAnnouncement = asyncHandler(async (req, res) => {
 
 // ── PUT /api/announcements/:id ────────────────────────────────────────
 const updateAnnouncement = asyncHandler(async (req, res) => {
-  if (!isAdminOrDev(req.user)) {
-    res.status(403);
-    throw new Error('Only System Admin or System Developer can update announcements.');
-  }
-
   const doc = await Announcement.findById(req.params.id);
   if (!doc) {
     res.status(404);
     throw new Error('Announcement not found.');
+  }
+
+  const adminDev = isAdminOrDev(req.user);
+  const isQuestionAuthor = doc.category === 'question' && doc.postedBy && String(doc.postedBy) === String(req.user._id);
+  if (!adminDev && !isQuestionAuthor) {
+    res.status(403);
+    throw new Error('You do not have permission to edit this post.');
   }
 
   const {
@@ -349,6 +389,8 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
     message,
     priority,
     category,
+    questionMood,
+    questionStatus,
     awardBadge,
     honorees,
     audienceType,
@@ -365,10 +407,10 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
 
   if (title !== undefined) doc.title = String(title).trim();
   if (message !== undefined) doc.message = String(message).trim();
-  if (['urgent', 'medium', 'normal'].includes(priority)) doc.priority = priority;
-  if (['notice', 'appreciation'].includes(category)) doc.category = category;
-  if (awardBadge !== undefined) doc.awardBadge = String(awardBadge).trim();
-  if (honorees !== undefined) doc.honorees = sanitizeIdArray(honorees);
+  if (questionMood !== undefined && doc.category === 'question') doc.questionMood = String(questionMood).trim();
+  if (['open', 'answered'].includes(questionStatus) && doc.category === 'question') {
+    doc.questionStatus = questionStatus;
+  }
   if (['all', 'specific'].includes(audienceType)) doc.audienceType = audienceType;
   if (targetUsers !== undefined) {
     doc.targetUsers = doc.audienceType === 'specific' ? sanitizeIdArray(targetUsers) : [];
@@ -381,12 +423,18 @@ const updateAnnouncement = asyncHandler(async (req, res) => {
   if (attachments !== undefined) {
     doc.attachments = formatAttachmentsList(attachments);
   }
-  if (requireAcknowledge !== undefined) doc.requireAcknowledge = Boolean(requireAcknowledge);
-  if (showOnLogin !== undefined) doc.showOnLogin = Boolean(showOnLogin);
-  if (pinned !== undefined) doc.pinned = Boolean(pinned);
-  if (isActive !== undefined) doc.isActive = Boolean(isActive);
-  if (activeDate !== undefined) doc.activeDate = String(activeDate).trim();
-  if (expiresAt !== undefined) doc.expiresAt = expiresAt ? new Date(expiresAt) : null;
+  if (adminDev) {
+    if (['urgent', 'medium', 'normal'].includes(priority)) doc.priority = priority;
+    if (['notice', 'appreciation', 'question'].includes(category)) doc.category = category;
+    if (awardBadge !== undefined) doc.awardBadge = String(awardBadge).trim();
+    if (honorees !== undefined) doc.honorees = sanitizeIdArray(honorees);
+    if (requireAcknowledge !== undefined) doc.requireAcknowledge = Boolean(requireAcknowledge);
+    if (showOnLogin !== undefined) doc.showOnLogin = Boolean(showOnLogin);
+    if (pinned !== undefined) doc.pinned = Boolean(pinned);
+    if (isActive !== undefined) doc.isActive = Boolean(isActive);
+    if (activeDate !== undefined) doc.activeDate = String(activeDate).trim();
+    if (expiresAt !== undefined) doc.expiresAt = expiresAt ? new Date(expiresAt) : null;
+  }
 
   await doc.save();
 
@@ -711,15 +759,17 @@ const acknowledgeAnnouncement = asyncHandler(async (req, res) => {
 
 // ── DELETE /api/announcements/:id ─────────────────────────────────────
 const deleteAnnouncement = asyncHandler(async (req, res) => {
-  if (!isAdminOrDev(req.user)) {
-    res.status(403);
-    throw new Error('Only System Admin or System Developer can delete announcements.');
-  }
-
   const doc = await Announcement.findById(req.params.id);
   if (!doc) {
     res.status(404);
     throw new Error('Announcement not found.');
+  }
+
+  const adminDev = isAdminOrDev(req.user);
+  const isQuestionAuthor = doc.category === 'question' && doc.postedBy && String(doc.postedBy) === String(req.user._id);
+  if (!adminDev && !isQuestionAuthor) {
+    res.status(403);
+    throw new Error('Only System Admin, System Developer, or the question author can delete this post.');
   }
 
   await doc.deleteOne();

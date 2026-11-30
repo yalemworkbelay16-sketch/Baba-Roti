@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Megaphone, Plus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp,
+  Megaphone, Plus, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, HelpCircle,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -156,6 +156,12 @@ export default function DashboardPortalSection({ compact = false }) {
             </div>
           )}
 
+          <Link
+            to="/information-portal?ask=1"
+            className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition"
+          >
+            <HelpCircle size={12} /> Ask Question
+          </Link>
           {canManage && (
             <Link
               to="/information-portal"

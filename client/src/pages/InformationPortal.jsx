@@ -3,11 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Megaphone, Plus, Search, Users, UserCheck, AtSign, AlertOctagon,
   AlertTriangle, CheckCircle2, ShieldAlert, Pin, Calendar, X, Send, Sparkles,
-  ChevronDown, Check, Award, Star,
+  ChevronDown, Check, Award, Star, HelpCircle,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
-import AnnouncementCard, { PRIORITY_CONFIG } from '../components/announcements/AnnouncementCard';
+import AnnouncementCard, { PRIORITY_CONFIG, QUESTION_MOODS } from '../components/announcements/AnnouncementCard';
 import { PortalMediaUploader } from '../components/announcements/PortalMediaGallery';
 import { getLocalDateKey } from '../utils/dateTime';
 
@@ -77,11 +77,40 @@ const APPRECIATION_TEMPLATES = [
   },
 ];
 
+const QUESTION_STARTERS = [
+  {
+    label: '🤔 How do I…',
+    mood: 'curious',
+    title: 'Quick Question: How do I complete this step?',
+    message: 'Hi team,\n\nCould someone guide me on the correct steps for:\n- ',
+  },
+  {
+    label: '🆘 Need Urgent Help',
+    mood: 'stuck',
+    title: 'Need Help: Assistance required on daily task',
+    message: 'Hi IT Support / Admin,\n\nI need quick assistance with:\n- What happened: \n- Please help when available.',
+  },
+  {
+    label: '🐞 System Issue',
+    mood: 'bug',
+    title: 'System Issue / Error Notice',
+    message: 'Hi Support Team,\n\nI noticed an issue while working on:\n- Page / Feature: \n- Details: ',
+  },
+  {
+    label: '💡 Idea / Tip',
+    mood: 'idea',
+    title: 'Suggestion to Improve Workflow',
+    message: 'Hi Management & Team,\n\nI would like to share a helpful suggestion:\n- ',
+  },
+];
+
 const emptyDraft = (category = 'notice') => ({
   title: '',
   message: '',
   priority: 'normal',
   category,
+  questionMood: category === 'question' ? 'curious' : '',
+  questionStatus: category === 'question' ? 'open' : '',
   awardBadge: category === 'appreciation' ? '⭐ System Master' : '',
   honorees: [],
   audienceType: 'all',
@@ -89,7 +118,7 @@ const emptyDraft = (category = 'notice') => ({
   mentions: [],
   attachments: [],
   requireAcknowledge: false,
-  showOnLogin: true,
+  showOnLogin: category !== 'question',
   pinned: false,
   activeDate: getLocalDateKey(),
 });
@@ -246,6 +275,7 @@ export default function InformationPortal() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const highlightId = searchParams.get('highlight') || '';
+  const askParam = searchParams.get('ask') === '1';
 
   const canManage = ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
 
@@ -269,7 +299,7 @@ export default function InformationPortal() {
       const scope = canManage ? 'manage' : 'feed';
       const [annRes, staffRes] = await Promise.all([
         api.get('/announcements/portal', { params: { scope } }),
-        canManage ? api.get('/announcements/staff-options') : Promise.resolve({ data: [] }),
+        canManage ? api.get('/announcements/staff-options') : api.get('/announcements/chat-staff'),
       ]);
       setAnnouncements(Array.isArray(annRes.data) ? annRes.data : []);
       setStaffList(Array.isArray(staffRes.data) ? staffRes.data : []);
@@ -294,12 +324,13 @@ export default function InformationPortal() {
   // Stats
   const stats = useMemo(() => {
     const active = announcements.filter((a) => a.isActive !== false);
-    const urgent = active.filter((a) => a.priority === 'urgent' && a.category !== 'appreciation').length;
-    const medium = active.filter((a) => a.priority === 'medium' && a.category !== 'appreciation').length;
-    const normal = active.filter((a) => a.priority === 'normal' && a.category !== 'appreciation').length;
+    const urgent = active.filter((a) => a.priority === 'urgent' && a.category !== 'appreciation' && a.category !== 'question').length;
+    const medium = active.filter((a) => a.priority === 'medium' && a.category !== 'appreciation' && a.category !== 'question').length;
+    const normal = active.filter((a) => a.priority === 'normal' && a.category !== 'appreciation' && a.category !== 'question').length;
     const appreciation = active.filter((a) => a.category === 'appreciation').length;
+    const question = active.filter((a) => a.category === 'question').length;
     const unread = active.filter((a) => !a.isAcknowledged).length;
-    return { total: active.length, urgent, medium, normal, appreciation, unread };
+    return { total: active.length, urgent, medium, normal, appreciation, question, unread };
   }, [announcements]);
 
   // Filtered list
@@ -311,27 +342,37 @@ export default function InformationPortal() {
         if (a.isActive === false) return false;
         if (priorityFilter === 'appreciation') {
           if (a.category !== 'appreciation') return false;
+        } else if (priorityFilter === 'question') {
+          if (a.category !== 'question') return false;
         } else if (priorityFilter === 'mentioned') {
           if (!a.isMentioned && !a.isTargeted && !a.isHonoree) return false;
-        } else if (priorityFilter !== 'all' && a.priority !== priorityFilter) {
-          return false;
+        } else if (priorityFilter !== 'all') {
+          if (a.category === 'appreciation' || a.category === 'question' || a.priority !== priorityFilter) {
+            return false;
+          }
         }
       }
       if (search.trim()) {
         const q = search.toLowerCase();
-        const hay = `${a.title || ''} ${a.message || ''} ${a.postedByName || ''} ${a.awardBadge || ''}`.toLowerCase();
+        const hay = `${a.title || ''} ${a.message || ''} ${a.postedByName || ''} ${a.awardBadge || ''} ${a.questionMood || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [announcements, priorityFilter, search]);
 
-  const openNewComposer = (category = 'notice') => {
+  const openNewComposer = useCallback((category = 'notice') => {
     setEditingId(null);
     setDraft(emptyDraft(category));
     setError('');
     setComposerOpen(true);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (askParam) {
+      openNewComposer('question');
+    }
+  }, [askParam, openNewComposer]);
 
   const applyAppreciationForHonorees = (honoreeIds, tplIndex = 0, currentDraft) => {
     const chosen = staffList.filter((s) => honoreeIds.includes(String(s._id)));
@@ -368,6 +409,8 @@ export default function InformationPortal() {
       message: ann.message || '',
       priority: ann.priority || 'normal',
       category: ann.category || 'notice',
+      questionMood: ann.questionMood || 'curious',
+      questionStatus: ann.questionStatus || 'open',
       awardBadge: ann.awardBadge || '',
       honorees: (ann.honorees || []).map((u) => String(u._id || u)),
       audienceType: ann.audienceType || 'all',
@@ -382,6 +425,12 @@ export default function InformationPortal() {
     setError('');
     setComposerOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleToggleQuestionStatus = async (ann) => {
+    const nextStatus = ann.questionStatus === 'answered' ? 'open' : 'answered';
+    const res = await api.put(`/announcements/${ann._id}`, { questionStatus: nextStatus });
+    setAnnouncements((prev) => prev.map((a) => (a._id === ann._id ? res.data : a)));
   };
 
   const toggleTargetUser = (uid) => {
@@ -536,31 +585,42 @@ export default function InformationPortal() {
             </div>
           </div>
 
-          {canManage && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => openNewComposer('appreciation')}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-amber-950 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
-              >
-                <Award size={16} />
-                <span>Send Appreciation</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => (composerOpen && !editingId && draft.category === 'notice' ? setComposerOpen(false) : openNewComposer('notice'))}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white text-blue-900 hover:bg-blue-50 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
-              >
-                {composerOpen && !editingId && draft.category === 'notice' ? <X size={16} /> : <Plus size={16} />}
-                <span>{composerOpen && !editingId && draft.category === 'notice' ? 'Close Composer' : 'Post Announcement'}</span>
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => (composerOpen && !editingId && draft.category === 'question' ? setComposerOpen(false) : openNewComposer('question'))}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500 hover:from-violet-400 hover:to-pink-400 text-white px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+            >
+              {composerOpen && !editingId && draft.category === 'question' ? <X size={16} /> : <HelpCircle size={16} />}
+              <span>{composerOpen && !editingId && draft.category === 'question' ? 'Close Question' : 'Ask a Question'}</span>
+            </button>
+
+            {canManage && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openNewComposer('appreciation')}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-amber-950 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+                >
+                  <Award size={16} />
+                  <span>Send Appreciation</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => (composerOpen && !editingId && draft.category === 'notice' ? setComposerOpen(false) : openNewComposer('notice'))}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white text-blue-900 hover:bg-blue-50 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+                >
+                  {composerOpen && !editingId && draft.category === 'notice' ? <X size={16} /> : <Plus size={16} />}
+                  <span>{composerOpen && !editingId && draft.category === 'notice' ? 'Close Composer' : 'Post Announcement'}</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
       {/* ── KPI Summary Pills ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="rounded-2xl border-2 border-red-400/70 bg-red-50/70 dark:bg-[#1a0b12] p-3.5">
           <div className="flex items-center justify-between text-xs font-bold text-red-700 dark:text-red-300">
             <span>Urgent Alerts</span>
@@ -589,7 +649,14 @@ export default function InformationPortal() {
           </div>
           <p className="mt-1.5 text-2xl font-black text-amber-950 dark:text-amber-100">{stats.appreciation}</p>
         </div>
-        <div className="col-span-2 sm:col-span-1 rounded-2xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] p-3.5">
+        <div className="rounded-2xl border-2 border-violet-400/80 bg-gradient-to-br from-violet-50 to-fuchsia-50 dark:from-[#190e2e] dark:to-[#120b24] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-violet-700 dark:text-violet-300">
+            <span>Staff Questions</span>
+            <HelpCircle size={15} />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-violet-950 dark:text-violet-100">{stats.question}</p>
+        </div>
+        <div className="rounded-2xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] p-3.5">
           <div className="flex items-center justify-between text-xs font-bold text-ink-500 dark:text-slate-300">
             <span>Needs Read</span>
             <ShieldAlert size={15} className="text-blue-600" />
@@ -598,42 +665,59 @@ export default function InformationPortal() {
         </div>
       </div>
 
-      {/* ── Admin / SysDev Announcement & Appreciation Composer ── */}
-      {canManage && composerOpen && (
+      {/* ── Composer (Notices & Appreciation for Admin/Dev; Question Mood Composer for ALL Staff) ── */}
+      {(canManage || draft.category === 'question') && composerOpen && (
         <form
           onSubmit={handleSave}
           className={`rounded-3xl border p-5 shadow-soft space-y-4 ${
             draft.category === 'appreciation'
               ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50/60 via-white to-yellow-50/40 dark:from-[#1f1606] dark:via-[#08132e] dark:to-[#08132e]'
-              : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
+              : draft.category === 'question'
+                ? 'border-2 border-violet-400 bg-gradient-to-br from-violet-50/75 via-white to-sky-50/60 dark:from-[#170d2e] dark:via-[#08132e] dark:to-[#07182d]'
+                : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-100 dark:border-[#1b2f5e]">
             <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0b183d] p-0.5 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setDraft((d) => ({ ...d, category: 'notice', honorees: [] }))}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                    draft.category !== 'appreciation' ? 'bg-blue-600 text-white shadow-xs' : 'text-ink-600 dark:text-slate-300'
-                  }`}
-                >
-                  <Megaphone size={13} /> Daily Notice
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], 0, d))}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                    draft.category === 'appreciation' ? 'bg-amber-500 text-amber-950 shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
-                  }`}
-                >
-                  <Award size={13} /> Staff Appreciation
-                </button>
-              </div>
+              {canManage ? (
+                <div className="inline-flex flex-wrap rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0b183d] p-0.5 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setDraft((d) => ({ ...d, category: 'notice', honorees: [] }))}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                      draft.category === 'notice' ? 'bg-blue-600 text-white shadow-xs' : 'text-ink-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Megaphone size={13} /> Daily Notice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], 0, d))}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                      draft.category === 'appreciation' ? 'bg-amber-500 text-amber-950 shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Award size={13} /> Staff Appreciation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraft((d) => ({ ...d, category: 'question', questionMood: d.questionMood || 'curious', questionStatus: d.questionStatus || 'open', showOnLogin: false, requireAcknowledge: false, pinned: false }))}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                      draft.category === 'question' ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-xs font-extrabold' : 'text-ink-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <HelpCircle size={13} /> Ask Question
+                  </button>
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs">
+                  <HelpCircle size={14} /> Ask Your Question
+                </span>
+              )}
               <h2 className="text-sm sm:text-base font-extrabold text-ink-900 dark:text-white">
                 {editingId
-                  ? (draft.category === 'appreciation' ? 'Edit Appreciation Award' : 'Edit Daily Announcement')
-                  : (draft.category === 'appreciation' ? 'Prepare Staff Appreciation Award' : 'Compose Daily Announcement')}
+                  ? (draft.category === 'appreciation' ? 'Edit Appreciation Award' : draft.category === 'question' ? 'Edit Your Question' : 'Edit Daily Announcement')
+                  : (draft.category === 'appreciation' ? 'Prepare Staff Appreciation Award' : draft.category === 'question' ? 'Ask Support or Team a Question' : 'Compose Daily Announcement')}
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -644,6 +728,24 @@ export default function InformationPortal() {
                     type="button"
                     onClick={() => setDraft((d) => applyAppreciationForHonorees(d.honorees || [], idx, d))}
                     className="rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 transition"
+                  >
+                    {tpl.label}
+                  </button>
+                ))
+              ) : draft.category === 'question' ? (
+                QUESTION_STARTERS.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        questionMood: tpl.mood,
+                        title: tpl.title,
+                        message: tpl.message,
+                      }))
+                    }
+                    className="rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-950/50 px-2.5 py-1 text-[11px] font-bold text-violet-900 dark:text-violet-200 hover:bg-violet-100 transition"
                   >
                     {tpl.label}
                   </button>
@@ -677,7 +779,7 @@ export default function InformationPortal() {
             </div>
           )}
 
-          {/* Appreciation Honoree Picker + Award Badge (shown in Appreciation Mode) */}
+          {/* Appreciation Honoree Picker / Question Mood Selector / Notice Priority */}
           {draft.category === 'appreciation' ? (
             <div className="rounded-2xl border-2 border-amber-300/80 dark:border-amber-500/40 bg-amber-50/60 dark:bg-[#1a1306] p-4 space-y-3">
               <StaffMultiSelectDropdown
@@ -714,6 +816,39 @@ export default function InformationPortal() {
                     );
                   })}
                 </div>
+              </div>
+            </div>
+          ) : draft.category === 'question' ? (
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-xs font-bold text-violet-900 dark:text-violet-200">
+                <Sparkles size={13} className="text-fuchsia-500" />
+                Choose Your Question Mood &amp; Style *
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                {Object.values(QUESTION_MOODS).map((m) => {
+                  const selected = (draft.questionMood || 'curious') === m.key;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setDraft((d) => ({ ...d, questionMood: m.key }))}
+                      className={`group flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${
+                        selected
+                          ? m.activeOptionCls
+                          : 'border-ink-200 dark:border-[#1e3a73] bg-white/90 dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:border-violet-300 hover:bg-violet-50/40 dark:hover:bg-[#121f4a]'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between">
+                        <span className="text-xl leading-none transition-transform group-hover:scale-110">{m.emoji}</span>
+                        {selected && (
+                          <span className="h-2 w-2 rounded-full bg-current animate-pulse" />
+                        )}
+                      </div>
+                      <p className="text-xs font-extrabold leading-tight mt-0.5">{m.label}</p>
+                      <p className="text-[10.5px] opacity-80 leading-snug">{m.tagline}</p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -766,13 +901,17 @@ export default function InformationPortal() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-bold text-ink-600 dark:text-slate-300">
-                Announcement Title *
+                {draft.category === 'question' ? 'Question Subject *' : 'Announcement Title *'}
               </label>
               <input
                 required
                 value={draft.title}
                 onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                placeholder="e.g. Today's Announcement"
+                placeholder={
+                  draft.category === 'question'
+                    ? 'e.g. How do I edit a kitchen production recipe?'
+                    : "e.g. Today's Announcement"
+                }
                 className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-2 text-sm font-medium outline-none focus:border-blue-500"
               />
             </div>
@@ -793,7 +932,7 @@ export default function InformationPortal() {
           <div className="rounded-2xl border border-ink-200/80 dark:border-[#1e3a73] bg-ink-50/40 dark:bg-[#050e24] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-ink-700 dark:text-slate-200">
-                Target Audience *
+                {draft.category === 'question' ? 'Who Can See Your Question? *' : 'Target Audience *'}
               </label>
               <div className="inline-flex rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] p-0.5 text-xs font-bold">
                 <button
@@ -803,7 +942,7 @@ export default function InformationPortal() {
                     draft.audienceType === 'all' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
                   }`}
                 >
-                  <Users size={13} /> All Employees
+                  <Users size={13} /> {draft.category === 'question' ? 'Public Q&A (All Staff)' : 'All Employees'}
                 </button>
                 <button
                   type="button"
@@ -812,7 +951,7 @@ export default function InformationPortal() {
                     draft.audienceType === 'specific' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
                   }`}
                 >
-                  <UserCheck size={13} /> Specific Staff ({draft.targetUsers.length})
+                  <UserCheck size={13} /> {draft.category === 'question' ? `Private to Support (${draft.targetUsers.length})` : `Specific Staff (${draft.targetUsers.length})`}
                 </button>
               </div>
             </div>
@@ -834,7 +973,8 @@ export default function InformationPortal() {
           <div className="relative space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-ink-600 dark:text-slate-300">
-                Message * <span className="font-normal text-ink-400">(type <code>@</code> to mention an employee)</span>
+                {draft.category === 'question' ? 'Question Details *' : 'Message *'}{' '}
+                <span className="font-normal text-ink-400">(type <code>@</code> to mention an employee or support)</span>
               </label>
             </div>
             <textarea
@@ -843,7 +983,11 @@ export default function InformationPortal() {
               rows={3}
               value={draft.message}
               onChange={(e) => handleMessageChange(e.target.value)}
-              placeholder="Write your daily announcement here… Type @Name to mention an employee directly."
+              placeholder={
+                draft.category === 'question'
+                  ? 'Describe your question clearly… Type @Name to direct it to IT Support or a colleague, and attach screenshots if helpful.'
+                  : 'Write your daily announcement here… Type @Name to mention an employee directly.'
+              }
               className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
             />
             {inlineMentionMatches.length > 0 && (
@@ -886,49 +1030,53 @@ export default function InformationPortal() {
             />
           </div>
 
-          {/* Enforcement & Display Options */}
-          <div className="flex flex-wrap items-center gap-4 pt-1">
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draft.showOnLogin}
-                onChange={(e) => setDraft((d) => ({ ...d, showOnLogin: e.target.checked }))}
-                className="h-4 w-4 rounded accent-blue-600"
-              />
-              Show Notification Popup on Login &amp; Dashboard
-            </label>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draft.requireAcknowledge || draft.priority === 'urgent'}
-                disabled={draft.priority === 'urgent'}
-                onChange={(e) => setDraft((d) => ({ ...d, requireAcknowledge: e.target.checked }))}
-                className="h-4 w-4 rounded accent-red-600"
-              />
-              Enforce Mandatory Acknowledgement (blocks until acknowledged)
-            </label>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draft.pinned}
-                onChange={(e) => setDraft((d) => ({ ...d, pinned: e.target.checked }))}
-                className="h-4 w-4 rounded accent-amber-500"
-              />
-              <Pin size={12} /> Pin to Top
-            </label>
-          </div>
+          {/* Enforcement & Display Options (Admin / Notice & Appreciation only) */}
+          {canManage && draft.category !== 'question' && (
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.showOnLogin}
+                  onChange={(e) => setDraft((d) => ({ ...d, showOnLogin: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-blue-600"
+                />
+                Show Notification Popup on Login &amp; Dashboard
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.requireAcknowledge || draft.priority === 'urgent'}
+                  disabled={draft.priority === 'urgent'}
+                  onChange={(e) => setDraft((d) => ({ ...d, requireAcknowledge: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-red-600"
+                />
+                Enforce Mandatory Acknowledgement (blocks until acknowledged)
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.pinned}
+                  onChange={(e) => setDraft((d) => ({ ...d, pinned: e.target.checked }))}
+                  className="h-4 w-4 rounded accent-amber-500"
+                />
+                <Pin size={12} /> Pin to Top
+              </label>
+            </div>
+          )}
 
           {/* Live Card Preview */}
-          {(draft.title.trim() || draft.message.trim() || (draft.attachments || []).length > 0) && (
+          {(draft.title.trim() || draft.message.trim() || (draft.attachments || []).length > 0 || draft.category === 'question') && (
             <div className="space-y-1.5 pt-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Live Preview</p>
               <AnnouncementCard
                 announcement={{
                   _id: 'preview',
-                  title: draft.title || 'Preview Title',
-                  message: draft.message || 'Announcement message preview…',
+                  title: draft.title || (draft.category === 'question' ? 'Your Question Subject' : 'Preview Title'),
+                  message: draft.message || (draft.category === 'question' ? 'Your question details will appear here with your chosen mood card…' : 'Announcement message preview…'),
                   priority: draft.priority,
                   category: draft.category,
+                  questionMood: draft.questionMood,
+                  questionStatus: draft.questionStatus || 'open',
                   awardBadge: draft.awardBadge,
                   honorees: previewHonorees,
                   audienceType: draft.audienceType,
@@ -938,6 +1086,7 @@ export default function InformationPortal() {
                   requireAcknowledge: draft.requireAcknowledge || draft.priority === 'urgent',
                   pinned: draft.pinned,
                   postedByName: user?.name || 'System Administrator',
+                  postedByRole: user?.role || '',
                   createdAt: new Date().toISOString(),
                 }}
               />
@@ -955,10 +1104,20 @@ export default function InformationPortal() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition"
+              className={`inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition ${
+                draft.category === 'question'
+                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500'
+                  : 'bg-blue-600 hover:bg-blue-700'
+              }`}
             >
               <Send size={14} />
-              {saving ? 'Publishing…' : editingId ? 'Save Changes' : 'Publish Announcement'}
+              {saving
+                ? 'Sending…'
+                : editingId
+                  ? 'Save Changes'
+                  : draft.category === 'question'
+                    ? 'Send Question'
+                    : 'Publish Announcement'}
             </button>
           </div>
         </form>
@@ -970,6 +1129,7 @@ export default function InformationPortal() {
           {[
             { key: 'all', label: 'All Active' },
             { key: 'appreciation', label: '🏆 Appreciations' },
+            { key: 'question', label: '❓ Questions' },
             { key: 'urgent', label: '🔴 Urgent' },
             { key: 'medium', label: '🟡 Medium' },
             { key: 'normal', label: '🟢 Normal' },
@@ -1021,26 +1181,34 @@ export default function InformationPortal() {
         </div>
       ) : (
         <div className="space-y-3.5">
-          {displayed.map((ann) => (
-            <AnnouncementCard
-              key={ann._id}
-              announcement={ann}
-              currentUserId={user?._id}
-              canManage={canManage}
-              allowReply={true}
-              defaultRepliesOpen={(ann.replies || []).length > 0 || highlightId === String(ann._id)}
-              highlighted={highlightId === String(ann._id)}
-              onAcknowledge={handleAcknowledge}
-              acknowledgingId={acknowledgingId}
-              onAnnouncementUpdated={(updated) => {
-                setAnnouncements((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
-              }}
-              onEdit={canManage ? handleEdit : undefined}
-              onDelete={canManage ? handleDelete : undefined}
-              onToggleActive={canManage ? handleToggleActive : undefined}
-              onTogglePin={canManage ? handleTogglePin : undefined}
-            />
-          ))}
+          {displayed.map((ann) => {
+            const canEditThis =
+              canManage ||
+              (ann.category === 'question' &&
+                ann.postedBy &&
+                String(ann.postedBy?._id || ann.postedBy) === String(user?._id || ''));
+            return (
+              <AnnouncementCard
+                key={ann._id}
+                announcement={ann}
+                currentUserId={user?._id}
+                canManage={canManage}
+                allowReply={true}
+                defaultRepliesOpen={(ann.replies || []).length > 0 || highlightId === String(ann._id)}
+                highlighted={highlightId === String(ann._id)}
+                onAcknowledge={handleAcknowledge}
+                acknowledgingId={acknowledgingId}
+                onAnnouncementUpdated={(updated) => {
+                  setAnnouncements((prev) => prev.map((a) => (a._id === updated._id ? updated : a)));
+                }}
+                onEdit={canEditThis ? handleEdit : undefined}
+                onDelete={canEditThis ? handleDelete : undefined}
+                onToggleActive={canManage ? handleToggleActive : undefined}
+                onTogglePin={canManage ? handleTogglePin : undefined}
+                onToggleQuestionStatus={canEditThis ? handleToggleQuestionStatus : undefined}
+              />
+            );
+          })}
         </div>
       )}
     </div>

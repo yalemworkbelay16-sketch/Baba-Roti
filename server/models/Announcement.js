@@ -69,8 +69,14 @@ const announcementSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['notice', 'appreciation'],
+      enum: ['notice', 'appreciation', 'question'],
       default: 'notice',
+    },
+    questionMood: { type: String, trim: true, default: '' },
+    questionStatus: {
+      type: String,
+      enum: ['', 'open', 'answered'],
+      default: '',
     },
     awardBadge: { type: String, trim: true, default: '' },
     honorees: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

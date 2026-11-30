@@ -3,7 +3,7 @@ import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
   MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
-  Award, Star, Printer,
+  Award, Star, Printer, HelpCircle,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
@@ -46,6 +46,79 @@ export const PRIORITY_CONFIG = {
     titleCls: 'text-emerald-950 dark:text-emerald-100',
     icon: Megaphone,
     dotCls: 'bg-emerald-500',
+  },
+};
+
+export const QUESTION_MOODS = {
+  curious: {
+    key: 'curious',
+    emoji: '🤔',
+    label: 'Quick Question',
+    tagline: 'Curious or need info',
+    cardCls:
+      'border-2 border-sky-400/90 bg-gradient-to-br from-sky-50 via-white to-indigo-50/75 dark:from-[#0a182e] dark:via-[#0d1633] dark:to-[#111535] shadow-[0_8px_28px_-6px_rgba(56,189,248,0.28)]',
+    accentBarCls: 'bg-gradient-to-b from-sky-400 via-blue-500 to-indigo-500',
+    iconBgCls: 'bg-gradient-to-br from-sky-400 to-indigo-600 text-white shadow-sm',
+    titleCls: 'text-sky-950 dark:text-sky-100',
+    badgeCls: 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white border-sky-400 shadow-xs',
+    activeOptionCls:
+      'border-2 border-sky-500 bg-gradient-to-br from-sky-50 to-indigo-50 dark:from-sky-950/60 dark:to-indigo-950/60 text-sky-900 dark:text-sky-100 shadow-md ring-2 ring-sky-400/30',
+  },
+  stuck: {
+    key: 'stuck',
+    emoji: '🆘',
+    label: 'Need Help',
+    tagline: 'Urgent guidance needed',
+    cardCls:
+      'border-2 border-rose-400/90 bg-gradient-to-br from-rose-50 via-white to-orange-50/75 dark:from-[#260c17] dark:via-[#160f20] dark:to-[#221108] shadow-[0_8px_28px_-6px_rgba(244,63,94,0.28)]',
+    accentBarCls: 'bg-gradient-to-b from-rose-500 via-pink-500 to-orange-500',
+    iconBgCls: 'bg-gradient-to-br from-rose-500 to-orange-500 text-white shadow-sm',
+    titleCls: 'text-rose-950 dark:text-rose-100',
+    badgeCls: 'bg-gradient-to-r from-rose-500 to-orange-500 text-white border-rose-400 shadow-xs',
+    activeOptionCls:
+      'border-2 border-rose-500 bg-gradient-to-br from-rose-50 to-orange-50 dark:from-rose-950/60 dark:to-orange-950/60 text-rose-900 dark:text-rose-100 shadow-md ring-2 ring-rose-400/30',
+  },
+  bug: {
+    key: 'bug',
+    emoji: '🐞',
+    label: 'System Issue',
+    tagline: 'Report error or bug',
+    cardCls:
+      'border-2 border-amber-400/95 bg-gradient-to-br from-amber-50 via-white to-rose-50/55 dark:from-[#231507] dark:via-[#161322] dark:to-[#200d10] shadow-[0_8px_28px_-6px_rgba(245,158,11,0.3)]',
+    accentBarCls: 'bg-gradient-to-b from-amber-400 via-orange-500 to-rose-500',
+    iconBgCls: 'bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-sm',
+    titleCls: 'text-amber-950 dark:text-amber-100',
+    badgeCls: 'bg-gradient-to-r from-amber-500 to-orange-600 text-white border-amber-400 shadow-xs',
+    activeOptionCls:
+      'border-2 border-amber-500 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/60 dark:to-orange-950/60 text-amber-900 dark:text-amber-100 shadow-md ring-2 ring-amber-400/30',
+  },
+  idea: {
+    key: 'idea',
+    emoji: '💡',
+    label: 'Idea / Tip',
+    tagline: 'Share an improvement',
+    cardCls:
+      'border-2 border-emerald-400/90 bg-gradient-to-br from-emerald-50 via-white to-teal-50/75 dark:from-[#071d16] dark:via-[#0b1824] dark:to-[#071b1c] shadow-[0_8px_28px_-6px_rgba(16,185,129,0.28)]',
+    accentBarCls: 'bg-gradient-to-b from-emerald-400 via-teal-500 to-cyan-500',
+    iconBgCls: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm',
+    titleCls: 'text-emerald-950 dark:text-emerald-100',
+    badgeCls: 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-emerald-400 shadow-xs',
+    activeOptionCls:
+      'border-2 border-emerald-500 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/60 dark:to-teal-950/60 text-emerald-900 dark:text-emerald-100 shadow-md ring-2 ring-emerald-400/30',
+  },
+  support: {
+    key: 'support',
+    emoji: '🙏',
+    label: 'IT Support',
+    tagline: 'Setup or access request',
+    cardCls:
+      'border-2 border-violet-400/90 bg-gradient-to-br from-violet-50 via-white to-fuchsia-50/75 dark:from-[#1b0e2e] dark:via-[#111533] dark:to-[#220e29] shadow-[0_8px_28px_-6px_rgba(139,92,246,0.3)]',
+    accentBarCls: 'bg-gradient-to-b from-violet-500 via-purple-500 to-fuchsia-500',
+    iconBgCls: 'bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-sm',
+    titleCls: 'text-violet-950 dark:text-violet-100',
+    badgeCls: 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-violet-400 shadow-xs',
+    activeOptionCls:
+      'border-2 border-violet-500 bg-gradient-to-br from-violet-50 to-fuchsia-50 dark:from-violet-950/60 dark:to-fuchsia-950/60 text-violet-900 dark:text-violet-100 shadow-md ring-2 ring-violet-400/30',
   },
 };
 
@@ -114,6 +187,7 @@ export default function AnnouncementCard({
   onDelete,
   onToggleActive,
   onTogglePin,
+  onToggleQuestionStatus,
 }) {
   const [showReceipts, setShowReceipts] = useState(false);
   const [repliesOpen, setRepliesOpen] = useState(defaultRepliesOpen);
@@ -140,22 +214,37 @@ export default function AnnouncementCard({
   const reactBoxRef = useRef(null);
 
   const isAppreciation = announcement?.category === 'appreciation';
+  const isQuestion = announcement?.category === 'question';
+  const qMood = QUESTION_MOODS[announcement?.questionMood] || QUESTION_MOODS.curious;
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
-  const PriorityIcon = isAppreciation ? Award : cfg.icon;
+  const PriorityIcon = isAppreciation ? Award : isQuestion ? HelpCircle : cfg.icon;
   const cardThemeCls = isAppreciation
     ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50/75 to-emerald-50/55 dark:from-[#261a05] dark:via-[#12162e] dark:to-[#061c17] shadow-[0_8px_28px_-6px_rgba(245,158,11,0.38)]'
-    : cfg.cardCls;
+    : isQuestion
+      ? qMood.cardCls
+      : cfg.cardCls;
   const accentBarCls = isAppreciation
     ? 'bg-gradient-to-b from-amber-400 via-yellow-500 to-emerald-500'
-    : cfg.accentBarCls;
+    : isQuestion
+      ? qMood.accentBarCls
+      : cfg.accentBarCls;
   const iconBgCls = isAppreciation
     ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-sm'
-    : cfg.iconBgCls;
+    : isQuestion
+      ? qMood.iconBgCls
+      : cfg.iconBgCls;
   const titleCls = isAppreciation
     ? 'text-amber-950 dark:text-amber-100'
-    : cfg.titleCls;
+    : isQuestion
+      ? qMood.titleCls
+      : cfg.titleCls;
 
   const uid = String(currentUserId || '');
+  const isAuthor = Boolean(
+    uid &&
+    announcement?.postedBy &&
+    String(announcement.postedBy?._id || announcement.postedBy) === uid
+  );
   const isAck = Boolean(
     announcement?.isAcknowledged ||
     (announcement?.acknowledgedBy || []).some((a) => String(a.user?._id || a.user) === uid)
@@ -369,7 +458,11 @@ export default function AnnouncementCard({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${iconBgCls}`}>
-                <PriorityIcon size={compact ? 15 : 17} />
+                {isQuestion ? (
+                  <span className="text-sm sm:text-base leading-none">{qMood.emoji}</span>
+                ) : (
+                  <PriorityIcon size={compact ? 15 : 17} />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -395,6 +488,22 @@ export default function AnnouncementCard({
                       <Award size={11} />
                       {announcement.awardBadge || 'Staff Appreciation'}
                     </span>
+                  ) : isQuestion ? (
+                    <>
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${qMood.badgeCls}`}>
+                        <span>{qMood.emoji}</span>
+                        <span>{qMood.label}</span>
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                          announcement.questionStatus === 'answered'
+                            ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/70 dark:text-emerald-200'
+                            : 'border-violet-300 bg-violet-100 text-violet-800 dark:border-violet-500/40 dark:bg-violet-950/70 dark:text-violet-200'
+                        }`}
+                      >
+                        {announcement.questionStatus === 'answered' ? '✅ Answered' : '💬 Open Question'}
+                      </span>
+                    </>
                   ) : (
                     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
                       <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
@@ -441,10 +550,10 @@ export default function AnnouncementCard({
               </div>
             </div>
 
-            {/* Admin Actions */}
-            {canManage && (
+            {/* Admin or Question-Author Actions */}
+            {(canManage || onEdit || onDelete) && (
               <div className="flex items-center gap-1 shrink-0">
-                {onTogglePin && (
+                {canManage && onTogglePin && (
                   <button
                     type="button"
                     onClick={() => onTogglePin(announcement)}
@@ -457,7 +566,7 @@ export default function AnnouncementCard({
                     <Pin size={13} />
                   </button>
                 )}
-                {onToggleActive && (
+                {canManage && onToggleActive && (
                   <button
                     type="button"
                     onClick={() => onToggleActive(announcement)}
@@ -596,7 +705,13 @@ export default function AnnouncementCard({
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1 font-semibold">
                 <Clock size={12} className="opacity-75" />
-                Posted by: <strong className="text-ink-700 dark:text-slate-200">{posterLabel}</strong>
+                {isQuestion ? 'Asked by:' : 'Posted by:'}{' '}
+                <strong className="text-ink-700 dark:text-slate-200">{posterLabel}</strong>
+                {isQuestion && announcement.postedByRole && (
+                  <span className="rounded-md bg-black/5 dark:bg-white/10 px-1.5 py-0.2 text-[10px] uppercase tracking-wider">
+                    {announcement.postedByRole}
+                  </span>
+                )}
                 {' · '}
                 <span>{formatAnnouncementTimestamp(announcement.createdAt)}</span>
               </span>
@@ -715,6 +830,22 @@ export default function AnnouncementCard({
                 >
                   <Forward size={12} />
                   <span>Forward{forwards.length > 0 ? ` (${forwards.length})` : ''}</span>
+                </button>
+              )}
+
+              {isQuestion && !isPreview && onToggleQuestionStatus && (canManage || isAuthor) && (
+                <button
+                  type="button"
+                  onClick={() => onToggleQuestionStatus(announcement)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                    announcement.questionStatus === 'answered'
+                      ? 'border-amber-200 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 hover:bg-amber-100'
+                      : 'border-emerald-200 dark:border-emerald-500/40 bg-emerald-50/90 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-100'
+                  }`}
+                  title={announcement.questionStatus === 'answered' ? 'Reopen question' : 'Mark question as answered'}
+                >
+                  <CheckCircle2 size={12} />
+                  <span>{announcement.questionStatus === 'answered' ? 'Reopen' : 'Mark Answered'}</span>
                 </button>
               )}
 
