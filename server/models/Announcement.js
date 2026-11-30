@@ -69,9 +69,19 @@ const announcementSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['notice', 'appreciation', 'question'],
+      enum: ['notice', 'appreciation', 'question', 'activity_reminder'],
       default: 'notice',
     },
+    inactiveSnapshot: [
+      {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        name: { type: String, trim: true, default: '' },
+        role: { type: String, trim: true, default: '' },
+        neverLoggedIn: { type: Boolean, default: false },
+        daysInactive: { type: Number, default: 0 },
+        lastSeenAt: { type: Date, default: null },
+      },
+    ],
     questionMood: { type: String, trim: true, default: '' },
     questionStatus: {
       type: String,

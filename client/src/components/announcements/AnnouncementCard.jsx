@@ -3,7 +3,7 @@ import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
   MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
-  Award, Star, Printer, HelpCircle,
+  Award, Star, Printer, HelpCircle, Activity,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
@@ -218,29 +218,38 @@ export default function AnnouncementCard({
 
   const isAppreciation = announcement?.category === 'appreciation';
   const isQuestion = announcement?.category === 'question';
+  const isActivityReminder = announcement?.category === 'activity_reminder';
   const qMood = QUESTION_MOODS[announcement?.questionMood] || QUESTION_MOODS.curious;
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
-  const PriorityIcon = isAppreciation ? Award : isQuestion ? HelpCircle : cfg.icon;
+  const PriorityIcon = isAppreciation ? Award : isQuestion ? HelpCircle : isActivityReminder ? Activity : cfg.icon;
   const cardThemeCls = isAppreciation
     ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50/75 to-emerald-50/55 dark:from-[#261a05] dark:via-[#12162e] dark:to-[#061c17] shadow-[0_8px_28px_-6px_rgba(245,158,11,0.38)]'
     : isQuestion
       ? qMood.cardCls
-      : cfg.cardCls;
+      : isActivityReminder
+        ? 'border-2 border-cyan-400 bg-gradient-to-br from-cyan-50 via-sky-50/80 to-indigo-50/70 dark:from-[#062030] dark:via-[#0b1838] dark:to-[#131336] shadow-[0_8px_28px_-6px_rgba(6,182,212,0.32)]'
+        : cfg.cardCls;
   const accentBarCls = isAppreciation
     ? 'bg-gradient-to-b from-amber-400 via-yellow-500 to-emerald-500'
     : isQuestion
       ? qMood.accentBarCls
-      : cfg.accentBarCls;
+      : isActivityReminder
+        ? 'bg-gradient-to-b from-cyan-400 via-sky-500 to-indigo-500'
+        : cfg.accentBarCls;
   const iconBgCls = isAppreciation
     ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-sm'
     : isQuestion
       ? qMood.iconBgCls
-      : cfg.iconBgCls;
+      : isActivityReminder
+        ? 'bg-gradient-to-br from-cyan-500 to-indigo-600 text-white shadow-sm'
+        : cfg.iconBgCls;
   const titleCls = isAppreciation
     ? 'text-amber-950 dark:text-amber-100'
     : isQuestion
       ? qMood.titleCls
-      : cfg.titleCls;
+      : isActivityReminder
+        ? 'text-cyan-950 dark:text-cyan-100'
+        : cfg.titleCls;
 
   const uid = String(currentUserId || '');
   const isAuthor = Boolean(
@@ -498,15 +507,19 @@ export default function AnnouncementCard({
                         <span>{qMood.label}</span>
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
-                          announcement.questionStatus === 'answered'
-                            ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/70 dark:text-emerald-200'
-                            : 'border-violet-300 bg-violet-100 text-violet-800 dark:border-violet-500/40 dark:bg-violet-950/70 dark:text-violet-200'
-                        }`}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${announcement.questionStatus === 'answered'
+                          ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/70 dark:text-emerald-200'
+                          : 'border-violet-300 bg-violet-100 text-violet-800 dark:border-violet-500/40 dark:bg-violet-950/70 dark:text-violet-200'
+                          }`}
                       >
                         {announcement.questionStatus === 'answered' ? '✅ Answered' : '💬 Open Question'}
                       </span>
                     </>
+                  ) : isActivityReminder ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-cyan-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-2xs">
+                      <Activity size={11} />
+                      Activity &amp; Login Reminder
+                    </span>
                   ) : (
                     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
                       <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
@@ -676,15 +689,47 @@ export default function AnnouncementCard({
             </div>
           )}
 
+          {/* Activity & Login Reminder Banner */}
+          {isActivityReminder && (announcement.inactiveSnapshot || []).length > 0 && !compact && (
+            <div className="rounded-2xl border border-cyan-300/80 dark:border-cyan-500/40 bg-gradient-to-r from-cyan-100/70 via-sky-50/90 to-indigo-100/70 dark:from-cyan-950/50 dark:via-[#0b183d]/90 dark:to-indigo-950/50 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-cyan-900 dark:text-cyan-200">
+                  <Activity size={14} className="text-cyan-600 dark:text-cyan-400" />
+                  <span>Staff Detected Not Logged In / Inactive ({announcement.inactiveSnapshot.length})</span>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-cyan-600 text-white px-2.5 py-0.5 text-[10px] font-bold">
+                  📱 Please Open &amp; Use System Daily
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {announcement.inactiveSnapshot.map((item, idx) => (
+                  <span
+                    key={item.user || idx}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${item.neverLoggedIn
+                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200'
+                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+                      }`}
+                  >
+                    <span>{item.neverLoggedIn ? '🔒' : '⏳'}</span>
+                    <span>{item.name}</span>
+                    {item.role && <span className="opacity-70 font-medium text-[10px]">({item.role})</span>}
+                    <span className="rounded-md bg-white/80 dark:bg-black/30 px-1.5 py-0.5 text-[10px] font-extrabold">
+                      {item.neverLoggedIn ? 'Never logged in' : `${item.daysInactive}d ago`}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Question Resolution Status Banner */}
           {isQuestion && announcement.questionStatus && announcement.questionStatus !== 'open' && (
-            <div className={`rounded-xl px-3 py-2 text-xs font-bold flex flex-wrap items-start gap-2 ${
-              announcement.questionStatus === 'resolved'
-                ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
-                : announcement.questionStatus === 'pending'
-                  ? 'bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-200'
-                  : 'bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-500/40 text-sky-800 dark:text-sky-200'
-            }`}>
+            <div className={`rounded-xl px-3 py-2 text-xs font-bold flex flex-wrap items-start gap-2 ${announcement.questionStatus === 'resolved'
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
+              : announcement.questionStatus === 'pending'
+                ? 'bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-500/40 text-amber-800 dark:text-amber-200'
+                : 'bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-500/40 text-sky-800 dark:text-sky-200'
+              }`}>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {announcement.questionStatus === 'resolved' ? (
                   <>
@@ -765,8 +810,8 @@ export default function AnnouncementCard({
                       disabled={reacting}
                       onClick={() => handleToggleReaction(myReaction?.emoji || '👍')}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold transition ${myReaction
-                          ? 'bg-blue-600 text-white'
-                          : 'text-ink-600 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-white/10'
+                        ? 'bg-blue-600 text-white'
+                        : 'text-ink-600 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-white/10'
                         }`}
                       title={myReaction ? `You reacted ${myReaction.emoji} — click to remove` : 'Like'}
                     >
@@ -802,8 +847,8 @@ export default function AnnouncementCard({
                           onClick={() => handleToggleReaction(rs.emoji)}
                           title={rs.names.length ? rs.names.join(', ') : `${rs.count} reaction(s)`}
                           className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px] font-bold transition ${myReaction?.emoji === rs.emoji
-                              ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
-                              : 'border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                            ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
+                            : 'border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
                             }`}
                         >
                           <span>{rs.emoji}</span>
@@ -861,8 +906,8 @@ export default function AnnouncementCard({
                     setForwardError('');
                   }}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${forwardOpen || forwards.length > 0
-                      ? 'border-teal-200 dark:border-teal-500/40 bg-teal-50/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-200'
-                      : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                    ? 'border-teal-200 dark:border-teal-500/40 bg-teal-50/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-200'
+                    : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
                     }`}
                   title="Forward this notice to another employee"
                 >
@@ -876,13 +921,12 @@ export default function AnnouncementCard({
                   <button
                     type="button"
                     onClick={() => setResolutionPanel((o) => !o)}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                      announcement.questionStatus === 'resolved'
-                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
-                        : announcement.questionStatus === 'pending'
-                          ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
-                          : 'border-violet-200 dark:border-violet-500/40 bg-violet-50/90 dark:bg-violet-950/60 text-violet-700 dark:text-violet-200 hover:bg-violet-100'
-                    }`}
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${announcement.questionStatus === 'resolved'
+                      ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                      : announcement.questionStatus === 'pending'
+                        ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+                        : 'border-violet-200 dark:border-violet-500/40 bg-violet-50/90 dark:bg-violet-950/60 text-violet-700 dark:text-violet-200 hover:bg-violet-100'
+                      }`}
                   >
                     {announcement.questionStatus === 'resolved' ? (
                       <><CheckCircle2 size={12} /><span>Resolved ✓</span></>
@@ -910,7 +954,7 @@ export default function AnnouncementCard({
                             const res = await api.put(`/announcements/${announcement._id}`, { questionStatus: 'resolved' });
                             if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
                             setResolutionPanel(false);
-                          } catch (_) {}
+                          } catch (_) { }
                           finally { setResolutionSaving(false); }
                         }}
                         className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 transition text-left"
@@ -937,7 +981,7 @@ export default function AnnouncementCard({
                               if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
                               setResolutionPanel(false);
                               setPendingReason('');
-                            } catch (_) {}
+                            } catch (_) { }
                             finally { setResolutionSaving(false); }
                           }}
                           className="flex w-full items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition text-left disabled:opacity-50"
@@ -968,7 +1012,7 @@ export default function AnnouncementCard({
                               const res = await api.put(`/announcements/${announcement._id}`, { questionStatus: 'open' });
                               if (onAnnouncementUpdated) onAnnouncementUpdated(res.data);
                               setResolutionPanel(false);
-                            } catch (_) {}
+                            } catch (_) { }
                             finally { setResolutionSaving(false); }
                           }}
                           className="flex w-full items-center gap-2 rounded-xl border border-sky-200 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-950/50 px-3 py-2 text-xs font-bold text-sky-800 dark:text-sky-200 hover:bg-sky-100 transition text-left"
@@ -1080,8 +1124,8 @@ export default function AnnouncementCard({
                           )
                         }
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${checked
-                            ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-900 dark:text-teal-100 font-bold'
-                            : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
+                          ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-900 dark:text-teal-100 font-bold'
+                          : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
                           }`}
                       >
                         <span className="flex items-center gap-2 truncate">

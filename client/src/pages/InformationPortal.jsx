@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Megaphone, Plus, Search, Users, UserCheck, AtSign, AlertOctagon,
   AlertTriangle, CheckCircle2, ShieldAlert, Pin, Calendar, X, Send, Sparkles,
-  ChevronDown, Check, Award, Star, HelpCircle,
+  ChevronDown, Check, Award, Star, HelpCircle, Activity,
 } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -238,15 +238,15 @@ function StaffMultiSelectDropdown({
                     type="button"
                     onClick={() => onToggle(s)}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${checked
-                        ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 font-semibold'
-                        : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
+                      ? 'bg-blue-50 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 font-semibold'
+                      : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
                       }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked
-                            ? 'border-blue-600 bg-blue-600 text-white'
-                            : 'border-ink-300 dark:border-slate-500 bg-white dark:bg-transparent'
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-ink-300 dark:border-slate-500 bg-white dark:bg-transparent'
                           }`}
                       >
                         {checked && <Check size={11} />}
@@ -289,6 +289,12 @@ export default function InformationPortal() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [acknowledgingId, setAcknowledgingId] = useState(null);
+  const [activityMonitorOpen, setActivityMonitorOpen] = useState(false);
+  const [activityStatus, setActivityStatus] = useState(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityPosting, setActivityPosting] = useState(false);
+  const [activityNote, setActivityNote] = useState('');
+  const [activityFeedback, setActivityFeedback] = useState('');
   const textareaRef = useRef(null);
 
   const loadData = useCallback(async (silent = false) => {
@@ -308,8 +314,24 @@ export default function InformationPortal() {
     }
   }, [canManage]);
 
+  const loadActivityStatus = useCallback(async (daysOverride) => {
+    if (!canManage) return;
+    setActivityLoading(true);
+    try {
+      const res = await api.get('/announcements/inactive-users', {
+        params: daysOverride ? { days: daysOverride } : {},
+      });
+      setActivityStatus(res.data);
+    } catch {
+      // ignore
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [canManage]);
+
   useEffect(() => {
     loadData(false);
+    loadActivityStatus();
     const timer = setInterval(() => loadData(true), 10000);
     const onRefresh = () => loadData(true);
     window.addEventListener('announcements:refresh', onRefresh);
@@ -317,14 +339,56 @@ export default function InformationPortal() {
       clearInterval(timer);
       window.removeEventListener('announcements:refresh', onRefresh);
     };
-  }, [loadData]);
+  }, [loadData, loadActivityStatus]);
+
+  const handleToggleAutoActivity = async () => {
+    if (!activityStatus) return;
+    try {
+      const res = await api.put('/announcements/activity-reminder/settings', {
+        enabled: !activityStatus.enabled,
+      });
+      setActivityStatus((prev) => (prev ? { ...prev, enabled: res.data.enabled } : prev));
+    } catch { }
+  };
+
+  const handleChangeActivityDays = async (days) => {
+    try {
+      const res = await api.put('/announcements/activity-reminder/settings', { days: Number(days) });
+      await loadActivityStatus(res.data.days);
+    } catch { }
+  };
+
+  const handlePostActivityReminder = async () => {
+    setActivityPosting(true);
+    setActivityFeedback('');
+    try {
+      const res = await api.post('/announcements/activity-reminder', {
+        days: activityStatus?.thresholdDays || 2,
+        customMessage: activityNote,
+      });
+      if (res.data?.posted && res.data?.announcement) {
+        setAnnouncements((prev) => [res.data.announcement, ...prev]);
+        setActivityNote('');
+        setActivityFeedback(
+          `✅ Posted reminder for ${res.data.flaggedCount} staff${res.data.telegramSent ? ` (${res.data.telegramSent} Telegram DMs sent)` : ''}!`
+        );
+      } else {
+        setActivityFeedback(res.data?.message || 'All staff are active!');
+      }
+    } catch (err) {
+      setActivityFeedback(err?.response?.data?.message || 'Failed to post activity reminder.');
+    } finally {
+      setActivityPosting(false);
+    }
+  };
 
   // Stats
   const stats = useMemo(() => {
     const active = announcements.filter((a) => a.isActive !== false);
-    const urgent = active.filter((a) => a.priority === 'urgent' && a.category !== 'appreciation' && a.category !== 'question').length;
-    const medium = active.filter((a) => a.priority === 'medium' && a.category !== 'appreciation' && a.category !== 'question').length;
-    const normal = active.filter((a) => a.priority === 'normal' && a.category !== 'appreciation' && a.category !== 'question').length;
+    const isSpecial = (c) => c === 'appreciation' || c === 'question' || c === 'activity_reminder';
+    const urgent = active.filter((a) => a.priority === 'urgent' && !isSpecial(a.category)).length;
+    const medium = active.filter((a) => a.priority === 'medium' && !isSpecial(a.category)).length;
+    const normal = active.filter((a) => a.priority === 'normal' && !isSpecial(a.category)).length;
     const appreciation = active.filter((a) => a.category === 'appreciation').length;
     const question = active.filter((a) => a.category === 'question').length;
     const unread = active.filter((a) => !a.isAcknowledged).length;
@@ -342,10 +406,12 @@ export default function InformationPortal() {
           if (a.category !== 'appreciation') return false;
         } else if (priorityFilter === 'question') {
           if (a.category !== 'question') return false;
+        } else if (priorityFilter === 'activity_reminder') {
+          if (a.category !== 'activity_reminder') return false;
         } else if (priorityFilter === 'mentioned') {
           if (!a.isMentioned && !a.isTargeted && !a.isHonoree) return false;
         } else if (priorityFilter !== 'all') {
-          if (a.category === 'appreciation' || a.category === 'question' || a.priority !== priorityFilter) {
+          if (a.category === 'appreciation' || a.category === 'question' || a.category === 'activity_reminder' || a.priority !== priorityFilter) {
             return false;
           }
         }
@@ -592,6 +658,17 @@ export default function InformationPortal() {
               <>
                 <button
                   type="button"
+                  onClick={() => setActivityMonitorOpen((o) => !o)}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
+                >
+                  <Activity size={16} />
+                  <span>
+                    Activity Monitor
+                    {activityStatus?.allFlagged?.length > 0 ? ` (${activityStatus.allFlagged.length})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => openNewComposer('appreciation')}
                   className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-amber-950 px-4 py-2.5 text-sm font-extrabold shadow-lg transition shrink-0"
                 >
@@ -658,15 +735,138 @@ export default function InformationPortal() {
         </div>
       </div>
 
+      {/* ── Admin/Dev Activity & Login Monitor Panel ── */}
+      {canManage && activityMonitorOpen && (
+        <div className="rounded-3xl border-2 border-cyan-400/80 bg-gradient-to-br from-cyan-50/90 via-white to-indigo-50/70 dark:from-[#062030] dark:via-[#081430] dark:to-[#111336] p-5 shadow-xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-indigo-600 text-white shadow-sm">
+                <Activity size={18} />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-cyan-950 dark:text-cyan-100">
+                  Staff Login &amp; Activity Monitor
+                </h2>
+                <p className="text-xs text-ink-600 dark:text-slate-300">
+                  Detects staff who have never logged in or haven&apos;t opened the system recently, and auto-posts an attractive reminder.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleToggleAutoActivity}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${activityStatus?.enabled !== false
+                    ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                    : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+              >
+                <CheckCircle2 size={13} />
+                <span>Auto-Post: {activityStatus?.enabled !== false ? 'ON (Daily)' : 'OFF'}</span>
+              </button>
+
+              <select
+                value={activityStatus?.thresholdDays || 2}
+                onChange={(e) => handleChangeActivityDays(e.target.value)}
+                className="rounded-xl border border-cyan-300 dark:border-cyan-500/40 bg-white dark:bg-[#0b183d] px-2.5 py-1.5 text-xs font-bold text-ink-800 dark:text-slate-100 outline-none"
+              >
+                <option value={1}>Inactive ≥ 1 day</option>
+                <option value={2}>Inactive ≥ 2 days</option>
+                <option value={3}>Inactive ≥ 3 days</option>
+                <option value={7}>Inactive ≥ 7 days</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setActivityMonitorOpen(false)}
+                className="rounded-xl border border-ink-200 dark:border-white/15 px-2.5 py-1.5 text-xs font-bold text-ink-500 hover:bg-white"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          {activityLoading ? (
+            <p className="text-xs text-ink-500 dark:text-slate-300">Checking staff login &amp; activity…</p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-white/80 dark:bg-black/20 p-3">
+                  <p className="text-xs font-extrabold text-rose-700 dark:text-rose-300 mb-2">
+                    🔒 Never Logged In ({activityStatus?.neverLoggedIn?.length || 0})
+                  </p>
+                  {(activityStatus?.neverLoggedIn || []).length === 0 ? (
+                    <p className="text-xs text-ink-400">Everyone has logged in at least once!</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {activityStatus.neverLoggedIn.map((u) => (
+                        <span
+                          key={u._id}
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-950/60 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 dark:text-rose-200"
+                        >
+                          {u.name} <span className="opacity-70 text-[10px]">({u.role})</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-white/80 dark:bg-black/20 p-3">
+                  <p className="text-xs font-extrabold text-amber-700 dark:text-amber-300 mb-2">
+                    ⏳ Inactive {activityStatus?.thresholdDays || 2}+ Days ({activityStatus?.inactive?.length || 0})
+                  </p>
+                  {(activityStatus?.inactive || []).length === 0 ? (
+                    <p className="text-xs text-ink-400">No inactive staff in this window.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {activityStatus.inactive.map((u) => (
+                        <span
+                          key={u._id}
+                          className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-200"
+                        >
+                          {u.name} <span className="opacity-75 text-[10px]">({u.daysInactive}d ago)</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                <input
+                  value={activityNote}
+                  onChange={(e) => setActivityNote(e.target.value)}
+                  placeholder="Optional custom note (or leave empty for default attractive reminder message)…"
+                  className="flex-1 rounded-xl border border-cyan-200 dark:border-cyan-500/40 bg-white dark:bg-[#0b183d] px-3 py-2 text-xs outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="button"
+                  disabled={activityPosting || (activityStatus?.allFlagged?.length || 0) === 0}
+                  onClick={handlePostActivityReminder}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white px-4 py-2 text-xs font-extrabold shadow-md transition disabled:opacity-50 shrink-0"
+                >
+                  <Send size={13} />
+                  <span>{activityPosting ? 'Posting…' : 'Post Reminder Now'}</span>
+                </button>
+              </div>
+              {activityFeedback && (
+                <p className="text-xs font-bold text-cyan-800 dark:text-cyan-200">{activityFeedback}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── Composer (Notices & Appreciation for Admin/Dev; Question Mood Composer for ALL Staff) ── */}
       {(canManage || draft.category === 'question') && composerOpen && (
         <form
           onSubmit={handleSave}
           className={`rounded-3xl border p-5 shadow-soft space-y-4 ${draft.category === 'appreciation'
-              ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50/60 via-white to-yellow-50/40 dark:from-[#1f1606] dark:via-[#08132e] dark:to-[#08132e]'
-              : draft.category === 'question'
-                ? 'border-2 border-violet-400 bg-gradient-to-br from-violet-50/75 via-white to-sky-50/60 dark:from-[#170d2e] dark:via-[#08132e] dark:to-[#07182d]'
-                : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
+            ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50/60 via-white to-yellow-50/40 dark:from-[#1f1606] dark:via-[#08132e] dark:to-[#08132e]'
+            : draft.category === 'question'
+              ? 'border-2 border-violet-400 bg-gradient-to-br from-violet-50/75 via-white to-sky-50/60 dark:from-[#170d2e] dark:via-[#08132e] dark:to-[#07182d]'
+              : 'border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e]'
             }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-100 dark:border-[#1b2f5e]">
@@ -795,8 +995,8 @@ export default function InformationPortal() {
                         type="button"
                         onClick={() => setDraft((d) => ({ ...d, awardBadge: badge }))}
                         className={`rounded-full border px-3 py-1 text-xs font-bold transition ${active
-                            ? 'border-amber-500 bg-amber-500 text-amber-950 shadow-2xs'
-                            : 'border-amber-300/70 dark:border-amber-500/40 bg-white dark:bg-[#0b183d] text-amber-800 dark:text-amber-200 hover:bg-amber-100'
+                          ? 'border-amber-500 bg-amber-500 text-amber-950 shadow-2xs'
+                          : 'border-amber-300/70 dark:border-amber-500/40 bg-white dark:bg-[#0b183d] text-amber-800 dark:text-amber-200 hover:bg-amber-100'
                           }`}
                       >
                         {badge}
@@ -821,8 +1021,8 @@ export default function InformationPortal() {
                       type="button"
                       onClick={() => setDraft((d) => ({ ...d, questionMood: m.key }))}
                       className={`group flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${selected
-                          ? m.activeOptionCls
-                          : 'border-ink-200 dark:border-[#1e3a73] bg-white/90 dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:border-violet-300 hover:bg-violet-50/40 dark:hover:bg-[#121f4a]'
+                        ? m.activeOptionCls
+                        : 'border-ink-200 dark:border-[#1e3a73] bg-white/90 dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:border-violet-300 hover:bg-violet-50/40 dark:hover:bg-[#121f4a]'
                         }`}
                     >
                       <div className="flex w-full items-center justify-between">
@@ -865,8 +1065,8 @@ export default function InformationPortal() {
                         }))
                       }
                       className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${selected
-                          ? opt.active
-                          : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
+                        ? opt.active
+                        : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
                         }`}
                     >
                       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
@@ -1089,8 +1289,8 @@ export default function InformationPortal() {
               type="submit"
               disabled={saving}
               className={`inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition ${draft.category === 'question'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500'
-                  : 'bg-blue-600 hover:bg-blue-700'
+                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500'
+                : 'bg-blue-600 hover:bg-blue-700'
                 }`}
             >
               <Send size={14} />
@@ -1111,6 +1311,7 @@ export default function InformationPortal() {
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { key: 'all', label: 'All Active' },
+            { key: 'activity_reminder', label: '📡 Activity Reminders' },
             { key: 'appreciation', label: '🏆 Appreciations' },
             { key: 'question', label: '❓ Questions' },
             { key: 'urgent', label: '🔴 Urgent' },
@@ -1124,8 +1325,8 @@ export default function InformationPortal() {
               type="button"
               onClick={() => setPriorityFilter(tab.key)}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${priorityFilter === tab.key
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-ink-50 dark:bg-[#0d1c45] text-ink-600 dark:text-slate-300 hover:bg-ink-100'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'bg-ink-50 dark:bg-[#0d1c45] text-ink-600 dark:text-slate-300 hover:bg-ink-100'
                 }`}
             >
               {tab.label}

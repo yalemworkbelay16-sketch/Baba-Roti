@@ -273,6 +273,20 @@ if (!process.env.VERCEL) {
         console.warn('[DAILY-REPORT] Scheduler error:', err.message);
       }
     }, 20 * 1000);
+
+    // ── Automated Staff Login / Activity Reminder Poster ──────────
+    // Runs 15s after startup and then every 1 hour; posts at most once per day
+    // when unlogged-in or inactive staff are detected (enabled by default).
+    const runActivityReminderCheck = async () => {
+      try {
+        const { checkAndPostInactivityReminder } = require('./utils/activityReminderPoster');
+        await checkAndPostInactivityReminder({ force: false });
+      } catch (err) {
+        console.warn('[ACTIVITY-REMINDER] Scheduler error:', err.message);
+      }
+    };
+    setTimeout(runActivityReminderCheck, 15 * 1000);
+    setInterval(runActivityReminderCheck, 60 * 60 * 1000);
   });
 }
 

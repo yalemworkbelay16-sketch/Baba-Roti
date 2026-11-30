@@ -802,6 +802,81 @@ const deleteAnnouncement = asyncHandler(async (req, res) => {
   res.json({ message: 'Announcement deleted.' });
 });
 
+// ── GET /api/announcements/inactive-users ─────────────────────────────
+const getInactiveStaffStatus = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can view staff activity status.');
+  }
+  const Setting = require('../models/Setting');
+  const { detectInactiveUsers } = require('../utils/activityReminderPoster');
+  const settings = await Setting.findOne().lean();
+  const days = req.query.days ? Number(req.query.days) : (settings?.inactivityReminderDays || 2);
+  const detection = await detectInactiveUsers(days);
+  res.json({
+    ...detection,
+    enabled: settings?.inactivityReminderEnabled !== false,
+    lastReminderDate: settings?.lastInactivityReminderDate || '',
+  });
+});
+
+// ── POST /api/announcements/activity-reminder ─────────────────────────
+const postActivityReminderNow = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can post activity reminders.');
+  }
+  const { checkAndPostInactivityReminder } = require('../utils/activityReminderPoster');
+  const { days, customMessage } = req.body || {};
+  const result = await checkAndPostInactivityReminder({
+    force: true,
+    thresholdDays: days ? Number(days) : undefined,
+    customMessage: customMessage || '',
+    triggeredBy: req.user,
+  });
+
+  if (result.skipped) {
+    return res.json({
+      posted: false,
+      reason: result.reason,
+      message: result.reason === 'all_staff_active'
+        ? 'All active staff have logged in recently — no inactive users found.'
+        : 'Skipped.',
+    });
+  }
+
+  res.status(201).json({
+    posted: true,
+    announcement: formatForUser(result.announcement, req.user._id),
+    telegramSent: result.telegramSent || 0,
+    flaggedCount: result.detection?.allFlagged?.length || 0,
+  });
+});
+
+// ── PUT /api/announcements/activity-reminder/settings ─────────────────
+const updateActivityReminderSettings = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can update activity reminder settings.');
+  }
+  const Setting = require('../models/Setting');
+  let settings = await Setting.findOne();
+  if (!settings) settings = await Setting.create({});
+
+  if (req.body.enabled !== undefined) {
+    settings.inactivityReminderEnabled = Boolean(req.body.enabled);
+  }
+  if (req.body.days !== undefined) {
+    settings.inactivityReminderDays = Math.max(1, Math.min(30, Number(req.body.days) || 2));
+  }
+  await settings.save();
+  res.json({
+    enabled: settings.inactivityReminderEnabled !== false,
+    days: settings.inactivityReminderDays || 2,
+    lastReminderDate: settings.lastInactivityReminderDate || '',
+  });
+});
+
 module.exports = {
   getStaffOptions,
   getChatStaffDirectory,
@@ -815,4 +890,7 @@ module.exports = {
   forwardAnnouncement,
   acknowledgeAnnouncement,
   deleteAnnouncement,
+  getInactiveStaffStatus,
+  postActivityReminderNow,
+  updateActivityReminderSettings,
 };

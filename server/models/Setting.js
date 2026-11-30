@@ -247,6 +247,22 @@ const settingSchema = new mongoose.Schema(
       default: '',
     },
 
+    // ── Automated Staff Login / Activity Reminder on Information Portal ──
+    inactivityReminderEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    inactivityReminderDays: {
+      type: Number,
+      default: 2,
+      min: 1,
+      max: 30,
+    },
+    lastInactivityReminderDate: {
+      type: String,
+      default: '',
+    },
+
     // ── Custom Registered Roles (Admin / System Developer Only) ─
     customRoles: {
       type: [
