@@ -639,7 +639,7 @@ const forwardAnnouncement = asyncHandler(async (req, res) => {
       action: 'FORWARD_ANNOUNCEMENT',
       module: 'Information Portal',
       description: `${req.user.name} forwarded "${doc.title}" to ${recipientNames.join(', ')}`,
-      status: 'info',
+      status: 'success',
     });
   } catch (_) {}
 
