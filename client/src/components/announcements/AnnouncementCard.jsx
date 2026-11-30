@@ -3,11 +3,12 @@ import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
   MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
-  Award, Star,
+  Award, Star, Printer,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
 import PortalMediaGallery from './PortalMediaGallery';
+import A4CertificateModal from './A4CertificateModal';
 
 export const PRIORITY_CONFIG = {
   urgent: {
@@ -133,6 +134,7 @@ export default function AnnouncementCard({
   const [forwarding, setForwarding] = useState(false);
   const [forwardSuccess, setForwardSuccess] = useState('');
   const [forwardError, setForwardError] = useState('');
+  const [certModalOpen, setCertModalOpen] = useState(false);
   const replyInputRef = useRef(null);
   const replyFileRef = useRef(null);
   const reactBoxRef = useRef(null);
@@ -353,658 +355,712 @@ export default function AnnouncementCard({
   };
 
   return (
-    <div
-      className={`relative overflow-hidden rounded-2xl transition-all ${cardThemeCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
-        } ${announcement?.isActive === false ? 'opacity-65' : ''} ${highlighted ? 'ring-4 ring-blue-500/35' : ''
-        }`}
-    >
-      {/* Left vertical accent bar */}
-      <div className={`absolute inset-y-0 left-0 w-1.5 ${accentBarCls}`} />
+    <>
+      <div
+        className={`relative overflow-hidden rounded-2xl transition-all ${cardThemeCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
+          } ${announcement?.isActive === false ? 'opacity-65' : ''} ${highlighted ? 'ring-4 ring-blue-500/35' : ''
+          }`}
+      >
+        {/* Left vertical accent bar */}
+        <div className={`absolute inset-y-0 left-0 w-1.5 ${accentBarCls}`} />
 
-      <div className="pl-2 space-y-2">
-        {/* Top Row: Icon + Title + Badges */}
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${iconBgCls}`}>
-              <PriorityIcon size={compact ? 15 : 17} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h3 className={`text-sm sm:text-[15px] font-extrabold tracking-tight ${titleCls}`}>
-                  {announcement.title}
-                </h3>
-                {announcement.pinned && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/10 dark:bg-white/15 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200">
-                    <Pin size={10} /> Pinned
-                  </span>
-                )}
-                {announcement.isActive === false && (
-                  <span className="inline-flex items-center rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                    Archived
-                  </span>
-                )}
-              </div>
+        <div className="pl-2 space-y-2">
+          {/* Top Row: Icon + Title + Badges */}
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <span className={`mt-0.5 flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-xl ${iconBgCls}`}>
+                <PriorityIcon size={compact ? 15 : 17} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h3 className={`text-sm sm:text-[15px] font-extrabold tracking-tight ${titleCls}`}>
+                    {announcement.title}
+                  </h3>
+                  {announcement.pinned && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/10 dark:bg-white/15 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                      <Pin size={10} /> Pinned
+                    </span>
+                  )}
+                  {announcement.isActive === false && (
+                    <span className="inline-flex items-center rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                      Archived
+                    </span>
+                  )}
+                </div>
 
-              {/* Meta tags row */}
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {isAppreciation ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-950 shadow-2xs">
-                    <Award size={11} />
-                    {announcement.awardBadge || 'Staff Appreciation'}
-                  </span>
-                ) : (
-                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
-                    {cfg.label}
-                  </span>
-                )}
+                {/* Meta tags row */}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {isAppreciation ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-950 shadow-2xs">
+                      <Award size={11} />
+                      {announcement.awardBadge || 'Staff Appreciation'}
+                    </span>
+                  ) : (
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
+                      {cfg.label}
+                    </span>
+                  )}
 
-                {announcement.audienceType === 'all' ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
-                    <Users size={10} /> All Employees
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-200">
-                    <UserCheck size={10} />
-                    To: {targets.length ? targets.map((t) => t.name || 'Staff').join(', ') : 'Specific Staff'}
-                  </span>
-                )}
+                  {announcement.audienceType === 'all' ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-800/70 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                      <Users size={10} /> All Employees
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-200">
+                      <UserCheck size={10} />
+                      To: {targets.length ? targets.map((t) => t.name || 'Staff').join(', ') : 'Specific Staff'}
+                    </span>
+                  )}
 
-                {needsAck && !isAck && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 dark:border-rose-500/50 bg-rose-100/90 dark:bg-rose-950/70 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">
-                    <ShieldAlert size={10} /> Acknowledgement Required
-                  </span>
-                )}
+                  {needsAck && !isAck && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 dark:border-rose-500/50 bg-rose-100/90 dark:bg-rose-950/70 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+                      <ShieldAlert size={10} /> Acknowledgement Required
+                    </span>
+                  )}
 
-                {isHonoreeMe && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                    <Star size={10} /> Recognizing You!
-                  </span>
-                )}
+                  {isHonoreeMe && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                      <Star size={10} /> Recognizing You!
+                    </span>
+                  )}
 
-                {(isMentionedMe || isTargetedMe) && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                    <AtSign size={10} /> {isMentionedMe ? 'Mentioned You' : 'For You'}
-                  </span>
-                )}
+                  {(isMentionedMe || isTargetedMe) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                      <AtSign size={10} /> {isMentionedMe ? 'Mentioned You' : 'For You'}
+                    </span>
+                  )}
 
-                {latestForwardToMe && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
-                    <Forward size={10} /> Forwarded by {latestForwardToMe.fromUserName}
-                    {latestForwardToMe.note ? ` · "${latestForwardToMe.note}"` : ''}
-                  </span>
-                )}
+                  {latestForwardToMe && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                      <Forward size={10} /> Forwarded by {latestForwardToMe.fromUserName}
+                      {latestForwardToMe.note ? ` · "${latestForwardToMe.note}"` : ''}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Admin Actions */}
-          {canManage && (
-            <div className="flex items-center gap-1 shrink-0">
-              {onTogglePin && (
-                <button
-                  type="button"
-                  onClick={() => onTogglePin(announcement)}
-                  className={`rounded-lg p-1.5 text-xs transition ${announcement.pinned
+            {/* Admin Actions */}
+            {canManage && (
+              <div className="flex items-center gap-1 shrink-0">
+                {onTogglePin && (
+                  <button
+                    type="button"
+                    onClick={() => onTogglePin(announcement)}
+                    className={`rounded-lg p-1.5 text-xs transition ${announcement.pinned
                       ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                       : 'text-ink-400 hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink-700'
-                    }`}
-                  title={announcement.pinned ? 'Unpin' : 'Pin to top'}
-                >
-                  <Pin size={13} />
-                </button>
-              )}
-              {onToggleActive && (
-                <button
-                  type="button"
-                  onClick={() => onToggleActive(announcement)}
-                  className={`rounded-lg p-1.5 text-xs transition ${announcement.isActive !== false
+                      }`}
+                    title={announcement.pinned ? 'Unpin' : 'Pin to top'}
+                  >
+                    <Pin size={13} />
+                  </button>
+                )}
+                {onToggleActive && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleActive(announcement)}
+                    className={`rounded-lg p-1.5 text-xs transition ${announcement.isActive !== false
                       ? 'text-emerald-600 hover:bg-emerald-100/70 dark:text-emerald-400'
                       : 'text-ink-400 hover:bg-black/5'
-                    }`}
-                  title={announcement.isActive !== false ? 'Archive / Deactivate' : 'Activate'}
-                >
-                  <Power size={13} />
-                </button>
-              )}
-              {onEdit && (
-                <button
-                  type="button"
-                  onClick={() => onEdit(announcement)}
-                  className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-100/70 dark:text-amber-400 transition"
-                  title="Edit announcement"
-                >
-                  <Pencil size={13} />
-                </button>
-              )}
-              {onDelete && (
-                <button
-                  type="button"
-                  onClick={() => onDelete(announcement)}
-                  className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-100/70 dark:text-rose-400 transition"
-                  title="Delete announcement"
-                >
-                  <Trash2 size={13} />
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Recognized Staff Spotlight Banner (Appreciation Award) */}
-        {isAppreciation && honorees.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/80 dark:border-amber-500/40 bg-white/80 dark:bg-[#1a1306]/80 px-3 py-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
-              <Star size={12} className="fill-amber-400 text-amber-500" /> Honoring:
-            </span>
-            {honorees.map((h) => (
-              <div
-                key={h._id || h.name}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100/80 dark:bg-amber-900/40 px-2.5 py-0.5 text-xs font-extrabold text-amber-950 dark:text-amber-100"
-              >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-[10px] font-black text-white">
-                  {(h.name?.[0] || '★').toUpperCase()}
-                </span>
-                <span>{h.name}</span>
-                {h.role && <span className="text-[10px] font-semibold opacity-75">({h.role})</span>}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Message Body */}
-        <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px] line-clamp-3' : 'text-[13.5px] sm:text-sm'}`}>
-          {renderMessageWithMentions(announcement.message, mentions)}
-        </p>
-
-        {/* Rich Media Attachments (Photos, Videos, Files) */}
-        <PortalMediaGallery attachments={announcement.attachments || []} compact={compact} />
-
-        {/* Mentioned Employee Chips */}
-        {mentions.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider text-ink-400 dark:text-slate-400">
-              Mentioned:
-            </span>
-            {mentions.map((m) => (
-              <span
-                key={m._id || m.name}
-                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-200"
-              >
-                <AtSign size={10} />
-                {m.name}
-                {m.role ? <span className="opacity-70 text-[10px]">({m.role})</span> : null}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Footer: Posted By + Timestamp + Replies Toggle + Acknowledge Button / Receipts */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-black/10 dark:border-white/10">
-          <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1 font-semibold">
-              <Clock size={12} className="opacity-75" />
-              Posted by: <strong className="text-ink-700 dark:text-slate-200">{posterLabel}</strong>
-              {' · '}
-              <span>{formatAnnouncementTimestamp(announcement.createdAt)}</span>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            {/* Like / React Button + Emoji Reaction Picker */}
-            {!isPreview && (
-              <div className="relative flex items-center gap-1" ref={reactBoxRef}>
-                <div className="inline-flex items-center rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/5 overflow-hidden">
-                  <button
-                    type="button"
-                    disabled={reacting}
-                    onClick={() => handleToggleReaction(myReaction?.emoji || '👍')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold transition ${
-                      myReaction
-                        ? 'bg-blue-600 text-white'
-                        : 'text-ink-600 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-white/10'
-                    }`}
-                    title={myReaction ? `You reacted ${myReaction.emoji} — click to remove` : 'Like'}
+                      }`}
+                    title={announcement.isActive !== false ? 'Archive / Deactivate' : 'Activate'}
                   >
-                    {myReaction ? (
-                      <span className="text-xs leading-none">{myReaction.emoji}</span>
-                    ) : (
-                      <ThumbsUp size={12} />
-                    )}
-                    <span>{myReaction ? 'Liked' : 'Like'}</span>
-                    {reactions.length > 0 && (
-                      <span className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${myReaction ? 'bg-white/25 text-white' : 'bg-ink-100 dark:bg-white/10 text-ink-700 dark:text-slate-200'}`}>
-                        {reactions.length}
-                      </span>
-                    )}
+                    <Power size={13} />
                   </button>
+                )}
+                {onEdit && (
                   <button
                     type="button"
-                    onClick={() => setReactionPickerOpen((o) => !o)}
-                    className="px-1.5 py-1 text-[10px] font-bold text-ink-500 dark:text-slate-300 border-l border-black/10 dark:border-white/15 hover:bg-ink-100 dark:hover:bg-white/10"
-                    title="Choose emoji reaction"
+                    onClick={() => onEdit(announcement)}
+                    className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-100/70 dark:text-amber-400 transition"
+                    title="Edit announcement"
                   >
-                    😊
+                    <Pencil size={13} />
+                  </button>
+                )}
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(announcement)}
+                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-100/70 dark:text-rose-400 transition"
+                    title="Delete announcement"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* A4 Certificate Preview Header & Honoree Spotlight (Appreciation Award) */}
+          {isAppreciation && (
+            <div className="relative overflow-hidden rounded-2xl border-2 border-amber-400/90 dark:border-amber-500/60 bg-gradient-to-br from-[#fffdf7] via-[#fef9e7] to-[#fff6dc] dark:from-[#0f172a] dark:via-[#15203b] dark:to-[#1a1306] p-3 sm:p-4 shadow-sm">
+              {/* Inner Gold Hairline Frame */}
+              <div className="pointer-events-none absolute inset-1.5 rounded-xl border border-amber-500/35 dark:border-amber-400/25" />
+
+              <div className="relative space-y-2.5">
+                {/* Top Baba Roti Crest + A4 Certificate Button */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300/60 dark:border-amber-500/30 pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#1e3a5f] to-[#0f172a] border border-amber-400 text-amber-300 shadow-xs">
+                      <Award size={16} />
+                    </span>
+                    <div>
+                      <div className="font-serif text-xs sm:text-sm font-black uppercase tracking-[0.16em] text-[#1e3a5f] dark:text-amber-300">
+                        Baba Roti Café &amp; Bakery
+                      </div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400/90">
+                        Certificate of Appreciation · A4 Executive Award
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setCertModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1e3a5f] to-[#0f294a] hover:from-[#264975] hover:to-[#15365f] px-3 py-1.5 text-[11px] font-bold text-amber-200 border border-amber-400/60 shadow-sm transition cursor-pointer"
+                    title="Open & print full A4 Landscape Certificate"
+                  >
+                    <Printer size={13} />
+                    <span>Open / Print A4 Certificate</span>
                   </button>
                 </div>
 
-                {/* Grouped Reaction Summary Pills */}
-                {reactionSummary.length > 0 && (
-                  <div className="hidden sm:flex items-center gap-1">
-                    {reactionSummary.map((rs) => (
-                      <button
-                        key={rs.emoji}
-                        type="button"
-                        onClick={() => handleToggleReaction(rs.emoji)}
-                        title={rs.names.length ? rs.names.join(', ') : `${rs.count} reaction(s)`}
-                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px] font-bold transition ${
-                          myReaction?.emoji === rs.emoji
-                            ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
-                            : 'border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
-                        }`}
-                      >
-                        <span>{rs.emoji}</span>
-                        <span>{rs.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {reactionPickerOpen && (
-                  <div className="absolute bottom-9 left-0 z-30 flex items-center gap-1 rounded-2xl border border-ink-200 dark:border-[#24448a] bg-white dark:bg-[#091638] px-2 py-1.5 shadow-2xl">
-                    {['👍', '❤️', '👏', '🔥', '✅'].map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => handleToggleReaction(emoji)}
-                        className={`flex h-7 w-7 items-center justify-center rounded-xl text-base hover:scale-125 transition ${
-                          myReaction?.emoji === emoji ? 'bg-blue-100 dark:bg-blue-900/50' : 'hover:bg-ink-100 dark:hover:bg-white/10'
-                        }`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
+                {/* Proudly Presented To + Honoree Names */}
+                {honorees.length > 0 && (
+                  <div className="flex flex-col items-center text-center py-1 gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">
+                      This Certificate is Proudly Presented To
+                    </span>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {honorees.map((h) => (
+                        <div
+                          key={h._id || h.name}
+                          className="inline-flex items-center gap-2 rounded-full border border-amber-400/80 dark:border-amber-500/50 bg-white/90 dark:bg-[#0b152c] px-3.5 py-1 shadow-xs"
+                        >
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-amber-600 text-[10px] font-black text-white">
+                            {(h.name?.[0] || '★').toUpperCase()}
+                          </span>
+                          <span className="font-serif text-sm sm:text-base font-extrabold text-[#1e3a5f] dark:text-amber-200">
+                            {h.name}
+                          </span>
+                          {h.role && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                              · {h.role}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/90 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-600/40 px-2.5 py-0.5 text-[10.5px] font-bold text-amber-900 dark:text-amber-200">
+                      <Star size={10} className="fill-amber-500 text-amber-500" />
+                      {announcement.awardBadge || 'Staff Appreciation Award'}
+                    </span>
                   </div>
                 )}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Comment Button */}
-            {allowReply && !isPreview && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !repliesOpen;
-                  setRepliesOpen(next);
-                  if (next) setTimeout(() => replyInputRef.current?.focus(), 60);
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${repliesOpen || replies.length > 0
+          {/* Message Body */}
+          <p className={`whitespace-pre-wrap leading-relaxed text-ink-800 dark:text-slate-100 font-medium ${compact ? 'text-xs sm:text-[13px] line-clamp-3' : 'text-[13.5px] sm:text-sm'}`}>
+            {renderMessageWithMentions(announcement.message, mentions)}
+          </p>
+
+          {/* Rich Media Attachments (Photos, Videos, Files) */}
+          <PortalMediaGallery attachments={announcement.attachments || []} compact={compact} />
+
+          {/* Mentioned Employee Chips */}
+          {mentions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-ink-400 dark:text-slate-400">
+                Mentioned:
+              </span>
+              {mentions.map((m) => (
+                <span
+                  key={m._id || m.name}
+                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-200"
+                >
+                  <AtSign size={10} />
+                  {m.name}
+                  {m.role ? <span className="opacity-70 text-[10px]">({m.role})</span> : null}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Footer: Posted By + Timestamp + Replies Toggle + Acknowledge Button / Receipts */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-black/10 dark:border-white/10">
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1 font-semibold">
+                <Clock size={12} className="opacity-75" />
+                Posted by: <strong className="text-ink-700 dark:text-slate-200">{posterLabel}</strong>
+                {' · '}
+                <span>{formatAnnouncementTimestamp(announcement.createdAt)}</span>
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {/* Like / React Button + Emoji Reaction Picker */}
+              {!isPreview && (
+                <div className="relative flex items-center gap-1" ref={reactBoxRef}>
+                  <div className="inline-flex items-center rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/5 overflow-hidden">
+                    <button
+                      type="button"
+                      disabled={reacting}
+                      onClick={() => handleToggleReaction(myReaction?.emoji || '👍')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold transition ${myReaction
+                          ? 'bg-blue-600 text-white'
+                          : 'text-ink-600 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-white/10'
+                        }`}
+                      title={myReaction ? `You reacted ${myReaction.emoji} — click to remove` : 'Like'}
+                    >
+                      {myReaction ? (
+                        <span className="text-xs leading-none">{myReaction.emoji}</span>
+                      ) : (
+                        <ThumbsUp size={12} />
+                      )}
+                      <span>{myReaction ? 'Liked' : 'Like'}</span>
+                      {reactions.length > 0 && (
+                        <span className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${myReaction ? 'bg-white/25 text-white' : 'bg-ink-100 dark:bg-white/10 text-ink-700 dark:text-slate-200'}`}>
+                          {reactions.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReactionPickerOpen((o) => !o)}
+                      className="px-1.5 py-1 text-[10px] font-bold text-ink-500 dark:text-slate-300 border-l border-black/10 dark:border-white/15 hover:bg-ink-100 dark:hover:bg-white/10"
+                      title="Choose emoji reaction"
+                    >
+                      😊
+                    </button>
+                  </div>
+
+                  {/* Grouped Reaction Summary Pills */}
+                  {reactionSummary.length > 0 && (
+                    <div className="hidden sm:flex items-center gap-1">
+                      {reactionSummary.map((rs) => (
+                        <button
+                          key={rs.emoji}
+                          type="button"
+                          onClick={() => handleToggleReaction(rs.emoji)}
+                          title={rs.names.length ? rs.names.join(', ') : `${rs.count} reaction(s)`}
+                          className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px] font-bold transition ${myReaction?.emoji === rs.emoji
+                              ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
+                              : 'border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                            }`}
+                        >
+                          <span>{rs.emoji}</span>
+                          <span>{rs.count}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {reactionPickerOpen && (
+                    <div className="absolute bottom-9 left-0 z-30 flex items-center gap-1 rounded-2xl border border-ink-200 dark:border-[#24448a] bg-white dark:bg-[#091638] px-2 py-1.5 shadow-2xl">
+                      {['👍', '❤️', '👏', '🔥', '✅'].map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => handleToggleReaction(emoji)}
+                          className={`flex h-7 w-7 items-center justify-center rounded-xl text-base hover:scale-125 transition ${myReaction?.emoji === emoji ? 'bg-blue-100 dark:bg-blue-900/50' : 'hover:bg-ink-100 dark:hover:bg-white/10'
+                            }`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Comment Button */}
+              {allowReply && !isPreview && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !repliesOpen;
+                    setRepliesOpen(next);
+                    if (next) setTimeout(() => replyInputRef.current?.focus(), 60);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${repliesOpen || replies.length > 0
                     ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
                     : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
-                  }`}
-              >
-                <MessageSquare size={12} />
-                <span>Comment ({replies.length})</span>
-                {repliesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              </button>
-            )}
+                    }`}
+                >
+                  <MessageSquare size={12} />
+                  <span>Comment ({replies.length})</span>
+                  {repliesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+              )}
 
-            {/* Forward to Other Employee Button */}
-            {!isPreview && (
-              <button
-                type="button"
-                onClick={() => {
-                  setForwardOpen((o) => !o);
-                  setForwardSuccess('');
-                  setForwardError('');
-                }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                  forwardOpen || forwards.length > 0
-                    ? 'border-teal-200 dark:border-teal-500/40 bg-teal-50/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-200'
-                    : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
-                }`}
-                title="Forward this notice to another employee"
-              >
-                <Forward size={12} />
-                <span>Forward{forwards.length > 0 ? ` (${forwards.length})` : ''}</span>
-              </button>
-            )}
+              {/* Forward to Other Employee Button */}
+              {!isPreview && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForwardOpen((o) => !o);
+                    setForwardSuccess('');
+                    setForwardError('');
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${forwardOpen || forwards.length > 0
+                      ? 'border-teal-200 dark:border-teal-500/40 bg-teal-50/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-200'
+                      : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                    }`}
+                  title="Forward this notice to another employee"
+                >
+                  <Forward size={12} />
+                  <span>Forward{forwards.length > 0 ? ` (${forwards.length})` : ''}</span>
+                </button>
+              )}
 
-            {canManage && (
-              <button
-                type="button"
-                onClick={() => setShowReceipts((s) => !s)}
-                className="inline-flex items-center gap-1 rounded-lg border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-ink-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 transition"
-              >
-                <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
-                <span>{receipts.length} Read</span>
-                {showReceipts ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              </button>
-            )}
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setShowReceipts((s) => !s)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-ink-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10 transition"
+                >
+                  <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+                  <span>{receipts.length} Read</span>
+                  {showReceipts ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+              )}
 
-            {onAcknowledge && !isAck && announcement.isActive !== false && (
-              <button
-                type="button"
-                disabled={acknowledgingId === announcement._id}
-                onClick={() => onAcknowledge(announcement)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition disabled:opacity-50 ${announcement.priority === 'urgent'
+              {onAcknowledge && !isAck && announcement.isActive !== false && (
+                <button
+                  type="button"
+                  disabled={acknowledgingId === announcement._id}
+                  onClick={() => onAcknowledge(announcement)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs transition disabled:opacity-50 ${announcement.priority === 'urgent'
                     ? 'bg-red-600 hover:bg-red-700'
                     : announcement.priority === 'medium'
                       ? 'bg-amber-600 hover:bg-amber-700'
                       : 'bg-emerald-600 hover:bg-emerald-700'
-                  }`}
-              >
-                <Check size={13} />
-                {acknowledgingId === announcement._id
-                  ? 'Confirming…'
-                  : needsAck
-                    ? 'I Have Read & Acknowledge'
-                    : 'Acknowledge'}
-              </button>
-            )}
-
-            {isAck && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-500/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 size={12} /> Acknowledged
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Forward Confirmation Banner */}
-        {forwardSuccess && (
-          <div className="rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-500/40 px-3 py-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5"><Forward size={12} /> {forwardSuccess}</span>
-            <button type="button" onClick={() => setForwardSuccess('')}><X size={12} /></button>
-          </div>
-        )}
-
-        {/* Forward to Staff Drawer */}
-        {forwardOpen && !isPreview && (
-          <form onSubmit={handleForwardSubmit} className="mt-2 rounded-2xl border border-teal-200 dark:border-teal-500/40 bg-teal-50/50 dark:bg-[#061c24] p-3 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-teal-800 dark:text-teal-200">
-                <Forward size={13} /> Forward to Employee(s) ({forwardSelected.length})
-              </span>
-              <button type="button" onClick={() => setForwardOpen(false)} className="text-ink-400 hover:text-rose-600">
-                <X size={14} />
-              </button>
-            </div>
-
-            {forwardError && <p className="text-[11px] font-semibold text-rose-600">{forwardError}</p>}
-
-            <div className="relative">
-              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
-              <input
-                value={forwardSearch}
-                onChange={(e) => setForwardSearch(e.target.value)}
-                placeholder="Search employee name or role…"
-                className="w-full rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-teal-500"
-              />
-            </div>
-
-            <div className="max-h-36 overflow-y-auto rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#091638] p-1 space-y-0.5">
-              {chatStaff
-                .filter((s) => String(s._id) !== uid)
-                .filter((s) => `${s.name} ${s.role || ''} ${s.department || ''}`.toLowerCase().includes(forwardSearch.toLowerCase()))
-                .map((s) => {
-                  const id = String(s._id);
-                  const checked = forwardSelected.includes(id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() =>
-                        setForwardSelected((prev) =>
-                          prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-                        )
-                      }
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
-                        checked
-                          ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-900 dark:text-teal-100 font-bold'
-                          : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 truncate">
-                        <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-teal-600 bg-teal-600 text-white' : 'border-ink-300 dark:border-slate-500'}`}>
-                          {checked && <Check size={10} />}
-                        </span>
-                        <span className="truncate">{s.name}</span>
-                      </span>
-                      <span className="text-[10px] text-ink-400">{s.role}</span>
-                    </button>
-                  );
-                })}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                value={forwardNote}
-                onChange={(e) => setForwardNote(e.target.value)}
-                placeholder="Optional note (e.g. Please check this update)…"
-                className="flex-1 rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-teal-500"
-              />
-              <button
-                type="submit"
-                disabled={forwarding || forwardSelected.length === 0}
-                className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
-              >
-                <Forward size={12} />
-                {forwarding ? 'Forwarding…' : 'Send Forward'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Admin Read Receipts Drawer */}
-        {canManage && showReceipts && (
-          <div className="mt-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/25 p-2.5 text-xs">
-            <p className="font-bold text-ink-700 dark:text-slate-200 mb-1.5">
-              Staff Acknowledgement Receipts ({receipts.length})
-            </p>
-            {receipts.length === 0 ? (
-              <p className="text-ink-400 dark:text-slate-400 text-[11px]">No staff acknowledgements recorded yet.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {receipts.map((r, i) => (
-                  <span
-                    key={r.user || i}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-600/30 px-2 py-0.5 text-[11px] text-emerald-800 dark:text-emerald-200"
-                  >
-                    <Check size={10} />
-                    <strong>{r.userName || 'Staff'}</strong>
-                    <span className="opacity-70">· {formatAnnouncementTimestamp(r.at)}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* iTop-Style Staff Discussion / Reply Chat Thread */}
-        {allowReply && repliesOpen && !isPreview && (
-          <div className="mt-2 rounded-2xl border border-black/10 dark:border-white/15 bg-white/85 dark:bg-[#07122c]/90 p-3 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                <MessageSquare size={12} /> Staff Chat Thread · Live Updates (10s)
-              </span>
-              <span className="text-[10.5px] text-ink-400">{replies.length} message(s)</span>
-            </div>
-
-            {/* Replies List */}
-            {replies.length === 0 ? (
-              <p className="text-[11.5px] text-ink-400 dark:text-slate-400 py-1">
-                No replies yet — start the conversation or type <code>@</code> to mention a colleague.
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {replies.map((rep) => {
-                  const isOwn = String(rep.user?._id || rep.user) === uid;
-                  return (
-                    <div
-                      key={rep._id}
-                      className={`rounded-xl border p-2.5 text-xs ${isOwn
-                          ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40'
-                          : 'border-ink-100 dark:border-[#1c3266] bg-ink-50/60 dark:bg-[#0a183b]'
-                        }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
-                            {(rep.userName?.[0] || 'S').toUpperCase()}
-                          </span>
-                          <strong className="text-ink-900 dark:text-white truncate">
-                            {rep.userName || 'Staff'}
-                          </strong>
-                          {rep.userRole && (
-                            <span className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-ink-500 dark:text-slate-300">
-                              {rep.userRole}
-                            </span>
-                          )}
-                          <span className="text-[10px] text-ink-400">
-                            · {formatAnnouncementTimestamp(rep.createdAt)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReplyingTo(rep);
-                              if (!replyText.toLowerCase().includes(`@${String(rep.userName || '').toLowerCase()}`)) {
-                                setReplyText((prev) => `@${rep.userName} ${prev}`);
-                              }
-                              setTimeout(() => replyInputRef.current?.focus(), 0);
-                            }}
-                            className="rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-white/10"
-                          >
-                            Reply
-                          </button>
-                          {(isOwn || canManage) && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteReply(rep._id)}
-                              className="rounded p-1 text-rose-500 hover:bg-rose-100/70 dark:hover:bg-rose-950/50"
-                              title="Delete reply"
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {rep.replyToName && (
-                        <div className="mt-1 inline-flex items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-ink-500 dark:text-slate-400">
-                          <CornerDownRight size={10} /> Replying to <strong>{rep.replyToName}</strong>
-                        </div>
-                      )}
-
-                      {rep.message && (
-                        <p className="mt-1 whitespace-pre-wrap text-xs text-ink-800 dark:text-slate-100 leading-relaxed">
-                          {renderMessageWithMentions(rep.message, rep.mentions || [])}
-                        </p>
-                      )}
-                      {rep.attachments?.length > 0 && (
-                        <PortalMediaGallery attachments={rep.attachments} compact={true} />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Reply Composer */}
-            <form onSubmit={handleSendReply} className="relative space-y-1.5 pt-1">
-              {replyingTo && (
-                <div className="flex items-center justify-between rounded-lg bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 text-[11px] text-blue-700 dark:text-blue-200">
-                  <span className="inline-flex items-center gap-1">
-                    <CornerDownRight size={11} /> Replying to <strong>{replyingTo.userName}</strong>
-                  </span>
-                  <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-rose-600">
-                    <X size={12} />
-                  </button>
-                </div>
+                    }`}
+                >
+                  <Check size={13} />
+                  {acknowledgingId === announcement._id
+                    ? 'Confirming…'
+                    : needsAck
+                      ? 'I Have Read & Acknowledge'
+                      : 'Acknowledge'}
+                </button>
               )}
 
-              {replyAttachments.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {replyAttachments.map((att, idx) => (
-                    <span
-                      key={`${att.url}-${idx}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:text-blue-200"
-                    >
-                      <Paperclip size={10} />
-                      <span className="max-w-[140px] truncate">{att.name}</span>
+              {isAck && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-500/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 size={12} /> Acknowledged
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Forward Confirmation Banner */}
+          {forwardSuccess && (
+            <div className="rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-500/40 px-3 py-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5"><Forward size={12} /> {forwardSuccess}</span>
+              <button type="button" onClick={() => setForwardSuccess('')}><X size={12} /></button>
+            </div>
+          )}
+
+          {/* Forward to Staff Drawer */}
+          {forwardOpen && !isPreview && (
+            <form onSubmit={handleForwardSubmit} className="mt-2 rounded-2xl border border-teal-200 dark:border-teal-500/40 bg-teal-50/50 dark:bg-[#061c24] p-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 font-extrabold text-teal-800 dark:text-teal-200">
+                  <Forward size={13} /> Forward to Employee(s) ({forwardSelected.length})
+                </span>
+                <button type="button" onClick={() => setForwardOpen(false)} className="text-ink-400 hover:text-rose-600">
+                  <X size={14} />
+                </button>
+              </div>
+
+              {forwardError && <p className="text-[11px] font-semibold text-rose-600">{forwardError}</p>}
+
+              <div className="relative">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
+                <input
+                  value={forwardSearch}
+                  onChange={(e) => setForwardSearch(e.target.value)}
+                  placeholder="Search employee name or role…"
+                  className="w-full rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-teal-500"
+                />
+              </div>
+
+              <div className="max-h-36 overflow-y-auto rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#091638] p-1 space-y-0.5">
+                {chatStaff
+                  .filter((s) => String(s._id) !== uid)
+                  .filter((s) => `${s.name} ${s.role || ''} ${s.department || ''}`.toLowerCase().includes(forwardSearch.toLowerCase()))
+                  .map((s) => {
+                    const id = String(s._id);
+                    const checked = forwardSelected.includes(id);
+                    return (
                       <button
+                        key={id}
                         type="button"
-                        onClick={() => setReplyAttachments((p) => p.filter((_, i) => i !== idx))}
-                        className="hover:text-rose-600"
+                        onClick={() =>
+                          setForwardSelected((prev) =>
+                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${checked
+                            ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-900 dark:text-teal-100 font-bold'
+                            : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
+                          }`}
                       >
-                        <X size={10} />
+                        <span className="flex items-center gap-2 truncate">
+                          <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-teal-600 bg-teal-600 text-white' : 'border-ink-300 dark:border-slate-500'}`}>
+                            {checked && <Check size={10} />}
+                          </span>
+                          <span className="truncate">{s.name}</span>
+                        </span>
+                        <span className="text-[10px] text-ink-400">{s.role}</span>
                       </button>
+                    );
+                  })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  value={forwardNote}
+                  onChange={(e) => setForwardNote(e.target.value)}
+                  placeholder="Optional note (e.g. Please check this update)…"
+                  className="flex-1 rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-teal-500"
+                />
+                <button
+                  type="submit"
+                  disabled={forwarding || forwardSelected.length === 0}
+                  className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
+                >
+                  <Forward size={12} />
+                  {forwarding ? 'Forwarding…' : 'Send Forward'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Admin Read Receipts Drawer */}
+          {canManage && showReceipts && (
+            <div className="mt-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-white/80 dark:bg-black/25 p-2.5 text-xs">
+              <p className="font-bold text-ink-700 dark:text-slate-200 mb-1.5">
+                Staff Acknowledgement Receipts ({receipts.length})
+              </p>
+              {receipts.length === 0 ? (
+                <p className="text-ink-400 dark:text-slate-400 text-[11px]">No staff acknowledgements recorded yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {receipts.map((r, i) => (
+                    <span
+                      key={r.user || i}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-600/30 px-2 py-0.5 text-[11px] text-emerald-800 dark:text-emerald-200"
+                    >
+                      <Check size={10} />
+                      <strong>{r.userName || 'Staff'}</strong>
+                      <span className="opacity-70">· {formatAnnouncementTimestamp(r.at)}</span>
                     </span>
                   ))}
                 </div>
               )}
+            </div>
+          )}
 
-              {replyError && (
-                <p className="text-[11px] font-semibold text-rose-600">{replyError}</p>
-              )}
-
-              <div className="flex items-center gap-2">
-                <input
-                  ref={replyFileRef}
-                  type="file"
-                  multiple
-                  accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
-                  className="hidden"
-                  onChange={(e) => handleReplyFileUpload(e.target.files)}
-                />
-                <button
-                  type="button"
-                  disabled={replyUploading}
-                  onClick={() => replyFileRef.current?.click()}
-                  className="inline-flex items-center justify-center rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] p-2 text-ink-600 dark:text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition"
-                  title="Attach photo, video, or file"
-                >
-                  {replyUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
-                </button>
-                <input
-                  ref={replyInputRef}
-                  value={replyText}
-                  onChange={(e) => handleReplyInputChange(e.target.value)}
-                  placeholder="Write a reply, attach photo/video/file, or type @ to mention…"
-                  className="flex-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-blue-500"
-                />
-                <button
-                  type="submit"
-                  disabled={replySending || replyUploading || (!replyText.trim() && replyAttachments.length === 0)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
-                >
-                  <Send size={12} />
-                  <span className="hidden sm:inline">{replySending ? 'Sending…' : 'Send'}</span>
-                </button>
+          {/* iTop-Style Staff Discussion / Reply Chat Thread */}
+          {allowReply && repliesOpen && !isPreview && (
+            <div className="mt-2 rounded-2xl border border-black/10 dark:border-white/15 bg-white/85 dark:bg-[#07122c]/90 p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                  <MessageSquare size={12} /> Staff Chat Thread · Live Updates (10s)
+                </span>
+                <span className="text-[10.5px] text-ink-400">{replies.length} message(s)</span>
               </div>
 
-              {mentionMatches.length > 0 && (
-                <div className="absolute bottom-10 left-0 z-30 w-64 rounded-xl border border-blue-200 dark:border-[#24448a] bg-white dark:bg-[#091638] shadow-xl p-1 space-y-0.5">
-                  {mentionMatches.map((s) => (
-                    <button
-                      key={s._id}
-                      type="button"
-                      onClick={() => insertReplyMention(s)}
-                      className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-950/60"
-                    >
-                      <span className="font-bold text-ink-800 dark:text-white">@{s.name}</span>
-                      <span className="text-[10px] text-ink-400">{s.role}</span>
-                    </button>
-                  ))}
+              {/* Replies List */}
+              {replies.length === 0 ? (
+                <p className="text-[11.5px] text-ink-400 dark:text-slate-400 py-1">
+                  No replies yet — start the conversation or type <code>@</code> to mention a colleague.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {replies.map((rep) => {
+                    const isOwn = String(rep.user?._id || rep.user) === uid;
+                    return (
+                      <div
+                        key={rep._id}
+                        className={`rounded-xl border p-2.5 text-xs ${isOwn
+                          ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40'
+                          : 'border-ink-100 dark:border-[#1c3266] bg-ink-50/60 dark:bg-[#0a183b]'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
+                              {(rep.userName?.[0] || 'S').toUpperCase()}
+                            </span>
+                            <strong className="text-ink-900 dark:text-white truncate">
+                              {rep.userName || 'Staff'}
+                            </strong>
+                            {rep.userRole && (
+                              <span className="rounded bg-black/5 dark:bg-white/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-ink-500 dark:text-slate-300">
+                                {rep.userRole}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-ink-400">
+                              · {formatAnnouncementTimestamp(rep.createdAt)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyingTo(rep);
+                                if (!replyText.toLowerCase().includes(`@${String(rep.userName || '').toLowerCase()}`)) {
+                                  setReplyText((prev) => `@${rep.userName} ${prev}`);
+                                }
+                                setTimeout(() => replyInputRef.current?.focus(), 0);
+                              }}
+                              className="rounded px-1.5 py-0.5 text-[10.5px] font-semibold text-blue-600 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-white/10"
+                            >
+                              Reply
+                            </button>
+                            {(isOwn || canManage) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteReply(rep._id)}
+                                className="rounded p-1 text-rose-500 hover:bg-rose-100/70 dark:hover:bg-rose-950/50"
+                                title="Delete reply"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {rep.replyToName && (
+                          <div className="mt-1 inline-flex items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 text-[10px] text-ink-500 dark:text-slate-400">
+                            <CornerDownRight size={10} /> Replying to <strong>{rep.replyToName}</strong>
+                          </div>
+                        )}
+
+                        {rep.message && (
+                          <p className="mt-1 whitespace-pre-wrap text-xs text-ink-800 dark:text-slate-100 leading-relaxed">
+                            {renderMessageWithMentions(rep.message, rep.mentions || [])}
+                          </p>
+                        )}
+                        {rep.attachments?.length > 0 && (
+                          <PortalMediaGallery attachments={rep.attachments} compact={true} />
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
-            </form>
-          </div>
-        )}
+
+              {/* Reply Composer */}
+              <form onSubmit={handleSendReply} className="relative space-y-1.5 pt-1">
+                {replyingTo && (
+                  <div className="flex items-center justify-between rounded-lg bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 text-[11px] text-blue-700 dark:text-blue-200">
+                    <span className="inline-flex items-center gap-1">
+                      <CornerDownRight size={11} /> Replying to <strong>{replyingTo.userName}</strong>
+                    </span>
+                    <button type="button" onClick={() => setReplyingTo(null)} className="hover:text-rose-600">
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+
+                {replyAttachments.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {replyAttachments.map((att, idx) => (
+                      <span
+                        key={`${att.url}-${idx}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/40 px-2 py-0.5 text-[11px] font-semibold text-blue-800 dark:text-blue-200"
+                      >
+                        <Paperclip size={10} />
+                        <span className="max-w-[140px] truncate">{att.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setReplyAttachments((p) => p.filter((_, i) => i !== idx))}
+                          className="hover:text-rose-600"
+                        >
+                          <X size={10} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {replyError && (
+                  <p className="text-[11px] font-semibold text-rose-600">{replyError}</p>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={replyFileRef}
+                    type="file"
+                    multiple
+                    accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+                    className="hidden"
+                    onChange={(e) => handleReplyFileUpload(e.target.files)}
+                  />
+                  <button
+                    type="button"
+                    disabled={replyUploading}
+                    onClick={() => replyFileRef.current?.click()}
+                    className="inline-flex items-center justify-center rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] p-2 text-ink-600 dark:text-slate-300 hover:bg-blue-50 hover:text-blue-600 transition"
+                    title="Attach photo, video, or file"
+                  >
+                    {replyUploading ? <Loader2 size={14} className="animate-spin" /> : <Paperclip size={14} />}
+                  </button>
+                  <input
+                    ref={replyInputRef}
+                    value={replyText}
+                    onChange={(e) => handleReplyInputChange(e.target.value)}
+                    placeholder="Write a reply, attach photo/video/file, or type @ to mention…"
+                    className="flex-1 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-blue-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={replySending || replyUploading || (!replyText.trim() && replyAttachments.length === 0)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
+                  >
+                    <Send size={12} />
+                    <span className="hidden sm:inline">{replySending ? 'Sending…' : 'Send'}</span>
+                  </button>
+                </div>
+
+                {mentionMatches.length > 0 && (
+                  <div className="absolute bottom-10 left-0 z-30 w-64 rounded-xl border border-blue-200 dark:border-[#24448a] bg-white dark:bg-[#091638] shadow-xl p-1 space-y-0.5">
+                    {mentionMatches.map((s) => (
+                      <button
+                        key={s._id}
+                        type="button"
+                        onClick={() => insertReplyMention(s)}
+                        className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-950/60"
+                      >
+                        <span className="font-bold text-ink-800 dark:text-white">@{s.name}</span>
+                        <span className="text-[10px] text-ink-400">{s.role}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </form>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+
+      {isAppreciation && (
+        <A4CertificateModal
+          open={certModalOpen}
+          onClose={() => setCertModalOpen(false)}
+          announcement={announcement}
+        />
+      )}
+    </>
   );
 }
