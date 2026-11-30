@@ -74,6 +74,7 @@ export default function Consumption() {
   const canManageStaffMeals = ['admin', 'dev'].includes(user?.role);
   const canCreate = can('recordGoods') || Boolean(user);
   const canApprove = can('approveGoods');
+  const canViewAllConsumptions = isPrivileged || canApprove || can('viewReports') || ['fb_team', 'manager', 'operation_manager'].includes(user?.role);
   const canVoid = ['admin', 'manager', 'dev'].includes(user?.role);
 
   const [records, setRecords] = useState([]);
@@ -214,18 +215,18 @@ export default function Consumption() {
   /* ── role + date + staff + search filtering ── */
   const scopedByRole = useMemo(() => {
     const safe = Array.isArray(records) ? records : [];
-    if (isPrivileged) return safe;
+    if (canViewAllConsumptions) return safe;
     return safe.filter(r => {
       if (!r.beneficiary) return false;
       const b = r.beneficiary.toLowerCase();
-      const myName = (user?.name || '').trim().toLowerCase();
+      const myName = (user?.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
       const myEmpName = currentUserEmployee
-        ? `${currentUserEmployee.firstName || ''} ${currentUserEmployee.lastName || ''}`.trim().toLowerCase()
+        ? `${currentUserEmployee.firstName || ''} ${currentUserEmployee.lastName || ''}`.trim().replace(/\s+/g, ' ').toLowerCase()
         : '';
       return (myEmpName && (b.includes(myEmpName) || myEmpName.includes(b))) ||
         (myName && (b.includes(myName) || myName.includes(b)));
     });
-  }, [records, isPrivileged, user, currentUserEmployee]);
+  }, [records, canViewAllConsumptions, user, currentUserEmployee]);
 
   const scopedByDate = useMemo(() => {
     if (!activeDateKey) return scopedByRole;
@@ -246,7 +247,7 @@ export default function Consumption() {
       countsByName.set(key, (countsByName.get(key) || 0) + 1);
     });
 
-    if (isPrivileged) {
+    if (canViewAllConsumptions) {
       employees.forEach(e => {
         const fullName = `${e.firstName || ''} ${e.lastName || ''}`.trim();
         if (!fullName) return;
@@ -259,7 +260,7 @@ export default function Consumption() {
     return Array.from(displayByKey.entries())
       .map(([key, name]) => ({ key, name, count: countsByName.get(key) || 0 }))
       .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
-  }, [scopedByDate, employees, isPrivileged]);
+  }, [scopedByDate, employees, canViewAllConsumptions]);
 
   const filtered = useMemo(() => {
     let list = scopedByDate;
