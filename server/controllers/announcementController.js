@@ -295,7 +295,7 @@ const createAnnouncement = asyncHandler(async (req, res) => {
         mentionCount: cleanMentions.length,
       },
     });
-  } catch (_) {}
+  } catch (_) { }
 
   res.status(201).json(formatForUser(populated, req.user._id));
 });
@@ -478,6 +478,142 @@ const deleteAnnouncementReply = asyncHandler(async (req, res) => {
   res.json(formatForUser(populated, req.user._id));
 });
 
+// ── POST /api/announcements/:id/react ─────────────────────────────────
+const toggleAnnouncementReaction = asyncHandler(async (req, res) => {
+  const ALLOWED_EMOJIS = ['👍', '❤️', '👏', '🔥', '✅'];
+  const emoji = ALLOWED_EMOJIS.includes(req.body?.emoji) ? req.body.emoji : '👍';
+
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  if (!canUserSeeAnnouncement(doc, req.user)) {
+    res.status(403);
+    throw new Error('You do not have access to react to this announcement.');
+  }
+
+  doc.reactions = doc.reactions || [];
+  const uid = String(req.user._id);
+  const existingIdx = doc.reactions.findIndex((r) => String(r.user) === uid);
+
+  if (existingIdx !== -1) {
+    if (doc.reactions[existingIdx].emoji === emoji) {
+      // Clicking the same reaction toggles it off (unlike)
+      doc.reactions.splice(existingIdx, 1);
+    } else {
+      doc.reactions[existingIdx].emoji = emoji;
+      doc.reactions[existingIdx].userName = req.user.name || doc.reactions[existingIdx].userName;
+      doc.reactions[existingIdx].at = new Date();
+    }
+  } else {
+    doc.reactions.push({
+      user: req.user._id,
+      userName: req.user.name || 'Staff',
+      emoji,
+      at: new Date(),
+    });
+  }
+
+  await doc.save();
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
+    .lean();
+
+  res.json(formatForUser(populated, req.user._id));
+});
+
+// ── POST /api/announcements/:id/forward ───────────────────────────────
+const forwardAnnouncement = asyncHandler(async (req, res) => {
+  const { targetUsers = [], note = '' } = req.body;
+  const cleanToIds = sanitizeIdArray(targetUsers);
+  if (cleanToIds.length === 0) {
+    res.status(400);
+    throw new Error('Please select at least one employee to forward to.');
+  }
+
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  if (!canUserSeeAnnouncement(doc, req.user)) {
+    res.status(403);
+    throw new Error('You do not have access to forward this announcement.');
+  }
+
+  const recipients = await User.find({ _id: { $in: cleanToIds }, isActive: { $ne: false } })
+    .select('_id name')
+    .lean();
+  if (recipients.length === 0) {
+    res.status(400);
+    throw new Error('No valid active employees selected.');
+  }
+
+  const recipientIds = recipients.map((u) => u._id);
+  const recipientNames = recipients.map((u) => u.name);
+
+  // If this announcement was restricted to specific staff, include forwarded staff so they can open & read it
+  if (doc.audienceType === 'specific') {
+    const existingTargets = new Set((doc.targetUsers || []).map((id) => String(id)));
+    recipientIds.forEach((id) => {
+      if (!existingTargets.has(String(id))) {
+        doc.targetUsers.push(id);
+      }
+    });
+  }
+
+  // Also add to mentions if not already mentioned so it highlights "For You" / forwarded
+  doc.forwards = doc.forwards || [];
+  doc.forwards.push({
+    fromUser: req.user._id,
+    fromUserName: req.user.name || 'Staff',
+    toUsers: recipientIds,
+    toUserNames: recipientNames,
+    note: String(note || '').trim(),
+    at: new Date(),
+  });
+
+  await doc.save();
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .populate('replies.mentions', 'name role')
+    .lean();
+
+  const notePreview = String(note || '').trim();
+  notify.push({
+    type: 'announcement',
+    title: `Forwarded: ${doc.title}`,
+    message: `${req.user.name} forwarded this announcement to you${notePreview ? `: "${notePreview.slice(0, 100)}"` : ''}`,
+    icon: '↪️',
+    link: '/information-portal',
+    entityId: doc._id,
+    severity: doc.priority === 'urgent' ? 'error' : doc.priority === 'medium' ? 'warning' : 'info',
+    userId: req.user._id,
+    targetUserIds: recipientIds.map((id) => String(id)),
+  });
+
+  try {
+    logActivity(req, {
+      action: 'FORWARD_ANNOUNCEMENT',
+      module: 'Information Portal',
+      description: `${req.user.name} forwarded "${doc.title}" to ${recipientNames.join(', ')}`,
+      status: 'info',
+    });
+  } catch (_) {}
+
+  res.json(formatForUser(populated, req.user._id));
+});
+
 // ── POST /api/announcements/:id/acknowledge ───────────────────────────
 const acknowledgeAnnouncement = asyncHandler(async (req, res) => {
   const doc = await Announcement.findById(req.params.id);
@@ -502,7 +638,7 @@ const acknowledgeAnnouncement = asyncHandler(async (req, res) => {
   Notification.updateMany(
     { type: 'announcement', entityId: String(doc._id), readBy: { $ne: req.user._id } },
     { $addToSet: { readBy: req.user._id } }
-  ).catch(() => {});
+  ).catch(() => { });
 
   res.json({ message: 'Announcement acknowledged', announcementId: doc._id, isAcknowledged: true });
 });
@@ -521,7 +657,7 @@ const deleteAnnouncement = asyncHandler(async (req, res) => {
   }
 
   await doc.deleteOne();
-  Notification.deleteMany({ type: 'announcement', entityId: String(req.params.id) }).catch(() => {});
+  Notification.deleteMany({ type: 'announcement', entityId: String(req.params.id) }).catch(() => { });
 
   res.json({ message: 'Announcement deleted.' });
 });
@@ -535,6 +671,8 @@ module.exports = {
   updateAnnouncement,
   addAnnouncementReply,
   deleteAnnouncementReply,
+  toggleAnnouncementReaction,
+  forwardAnnouncement,
   acknowledgeAnnouncement,
   deleteAnnouncement,
 };

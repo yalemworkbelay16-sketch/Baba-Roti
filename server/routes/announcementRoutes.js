@@ -10,6 +10,8 @@ const {
   updateAnnouncement,
   addAnnouncementReply,
   deleteAnnouncementReply,
+  toggleAnnouncementReaction,
+  forwardAnnouncement,
   acknowledgeAnnouncement,
   deleteAnnouncement,
 } = require('../controllers/announcementController');
@@ -24,6 +26,8 @@ router.post('/', createAnnouncement);
 router.put('/:id', updateAnnouncement);
 router.post('/:id/reply', addAnnouncementReply);
 router.delete('/:id/reply/:replyId', deleteAnnouncementReply);
+router.post('/:id/react', toggleAnnouncementReaction);
+router.post('/:id/forward', forwardAnnouncement);
 router.post('/:id/acknowledge', acknowledgeAnnouncement);
 router.delete('/:id', deleteAnnouncement);
 

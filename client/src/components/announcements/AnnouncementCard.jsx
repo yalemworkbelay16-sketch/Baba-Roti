@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
-  MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2,
+  MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
@@ -123,8 +123,18 @@ export default function AnnouncementCard({
   const [replyError, setReplyError] = useState('');
   const [chatStaff, setChatStaff] = useState([]);
   const [mentionQuery, setMentionQuery] = useState(null);
+  const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [reacting, setReacting] = useState(false);
+  const [forwardOpen, setForwardOpen] = useState(false);
+  const [forwardSearch, setForwardSearch] = useState('');
+  const [forwardSelected, setForwardSelected] = useState([]);
+  const [forwardNote, setForwardNote] = useState('');
+  const [forwarding, setForwarding] = useState(false);
+  const [forwardSuccess, setForwardSuccess] = useState('');
+  const [forwardError, setForwardError] = useState('');
   const replyInputRef = useRef(null);
   const replyFileRef = useRef(null);
+  const reactBoxRef = useRef(null);
 
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
   const PriorityIcon = cfg.icon;
@@ -151,16 +161,46 @@ export default function AnnouncementCard({
   const targets = announcement?.targetUsers || [];
   const mentions = announcement?.mentions || [];
   const receipts = announcement?.acknowledgedBy || [];
+  const reactions = announcement?.reactions || [];
+  const forwards = announcement?.forwards || [];
   const replies = announcement?.replies || [];
   const isPreview = announcement?._id === 'preview';
 
-  // Lazily load lightweight staff directory when reply chat opens for @mentions
+  const myReaction = reactions.find((r) => String(r.user?._id || r.user) === uid);
+  const forwardedToMe = forwards.filter((f) =>
+    (f.toUsers || []).some((id) => String(id?._id || id) === uid)
+  );
+  const latestForwardToMe = forwardedToMe[forwardedToMe.length - 1] || null;
+
+  const reactionSummary = React.useMemo(() => {
+    const map = {};
+    reactions.forEach((r) => {
+      const e = r.emoji || '👍';
+      if (!map[e]) map[e] = { emoji: e, count: 0, names: [] };
+      map[e].count += 1;
+      if (r.userName) map[e].names.push(r.userName);
+    });
+    return Object.values(map);
+  }, [reactions]);
+
+  // Close reaction picker on outside click
   useEffect(() => {
-    if (!repliesOpen || isPreview || chatStaff.length > 0) return;
+    const handler = (e) => {
+      if (reactBoxRef.current && !reactBoxRef.current.contains(e.target)) {
+        setReactionPickerOpen(false);
+      }
+    };
+    if (reactionPickerOpen) document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [reactionPickerOpen]);
+
+  // Lazily load lightweight staff directory when reply chat or forward drawer opens
+  useEffect(() => {
+    if ((!repliesOpen && !forwardOpen) || isPreview || chatStaff.length > 0) return;
     api.get('/announcements/chat-staff')
       .then((res) => setChatStaff(Array.isArray(res.data) ? res.data : []))
       .catch(() => { });
-  }, [repliesOpen, isPreview, chatStaff.length]);
+  }, [repliesOpen, forwardOpen, isPreview, chatStaff.length]);
 
   const handleReplyInputChange = (val) => {
     setReplyText(val);
@@ -242,6 +282,49 @@ export default function AnnouncementCard({
     }
   };
 
+  const handleToggleReaction = async (emoji = '👍') => {
+    if (isPreview || reacting) return;
+    setReacting(true);
+    setReactionPickerOpen(false);
+    try {
+      const res = await api.post(`/announcements/${announcement._id}/react`, { emoji });
+      if (onAnnouncementUpdated && res.data) onAnnouncementUpdated(res.data);
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } catch {
+      // ignore
+    } finally {
+      setReacting(false);
+    }
+  };
+
+  const handleForwardSubmit = async (e) => {
+    e.preventDefault();
+    if (isPreview || forwardSelected.length === 0) return;
+    setForwarding(true);
+    setForwardError('');
+    setForwardSuccess('');
+    try {
+      const res = await api.post(`/announcements/${announcement._id}/forward`, {
+        targetUsers: forwardSelected,
+        note: forwardNote,
+      });
+      const names = chatStaff
+        .filter((s) => forwardSelected.includes(String(s._id)))
+        .map((s) => s.name)
+        .join(', ');
+      setForwardSuccess(`Forwarded to ${names || 'selected staff'}`);
+      setForwardSelected([]);
+      setForwardNote('');
+      setForwardOpen(false);
+      if (onAnnouncementUpdated && res.data) onAnnouncementUpdated(res.data);
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } catch (err) {
+      setForwardError(err.response?.data?.message || 'Could not forward announcement.');
+    } finally {
+      setForwarding(false);
+    }
+  };
+
   return (
     <div
       className={`relative overflow-hidden rounded-2xl transition-all ${cfg.cardCls} ${compact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5'
@@ -302,6 +385,13 @@ export default function AnnouncementCard({
                 {(isMentionedMe || isTargetedMe) && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
                     <AtSign size={10} /> {isMentionedMe ? 'Mentioned You' : 'For You'}
+                  </span>
+                )}
+
+                {latestForwardToMe && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-2xs">
+                    <Forward size={10} /> Forwarded by {latestForwardToMe.fromUserName}
+                    {latestForwardToMe.note ? ` · "${latestForwardToMe.note}"` : ''}
                   </span>
                 )}
               </div>
@@ -400,18 +490,122 @@ export default function AnnouncementCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Like / React Button + Emoji Reaction Picker */}
+            {!isPreview && (
+              <div className="relative flex items-center gap-1" ref={reactBoxRef}>
+                <div className="inline-flex items-center rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/5 overflow-hidden">
+                  <button
+                    type="button"
+                    disabled={reacting}
+                    onClick={() => handleToggleReaction(myReaction?.emoji || '👍')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold transition ${
+                      myReaction
+                        ? 'bg-blue-600 text-white'
+                        : 'text-ink-600 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-white/10'
+                    }`}
+                    title={myReaction ? `You reacted ${myReaction.emoji} — click to remove` : 'Like'}
+                  >
+                    {myReaction ? (
+                      <span className="text-xs leading-none">{myReaction.emoji}</span>
+                    ) : (
+                      <ThumbsUp size={12} />
+                    )}
+                    <span>{myReaction ? 'Liked' : 'Like'}</span>
+                    {reactions.length > 0 && (
+                      <span className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[10px] ${myReaction ? 'bg-white/25 text-white' : 'bg-ink-100 dark:bg-white/10 text-ink-700 dark:text-slate-200'}`}>
+                        {reactions.length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReactionPickerOpen((o) => !o)}
+                    className="px-1.5 py-1 text-[10px] font-bold text-ink-500 dark:text-slate-300 border-l border-black/10 dark:border-white/15 hover:bg-ink-100 dark:hover:bg-white/10"
+                    title="Choose emoji reaction"
+                  >
+                    😊
+                  </button>
+                </div>
+
+                {/* Grouped Reaction Summary Pills */}
+                {reactionSummary.length > 0 && (
+                  <div className="hidden sm:flex items-center gap-1">
+                    {reactionSummary.map((rs) => (
+                      <button
+                        key={rs.emoji}
+                        type="button"
+                        onClick={() => handleToggleReaction(rs.emoji)}
+                        title={rs.names.length ? rs.names.join(', ') : `${rs.count} reaction(s)`}
+                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10.5px] font-bold transition ${
+                          myReaction?.emoji === rs.emoji
+                            ? 'border-blue-400 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
+                            : 'border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                        }`}
+                      >
+                        <span>{rs.emoji}</span>
+                        <span>{rs.count}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {reactionPickerOpen && (
+                  <div className="absolute bottom-9 left-0 z-30 flex items-center gap-1 rounded-2xl border border-ink-200 dark:border-[#24448a] bg-white dark:bg-[#091638] px-2 py-1.5 shadow-2xl">
+                    {['👍', '❤️', '👏', '🔥', '✅'].map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleToggleReaction(emoji)}
+                        className={`flex h-7 w-7 items-center justify-center rounded-xl text-base hover:scale-125 transition ${
+                          myReaction?.emoji === emoji ? 'bg-blue-100 dark:bg-blue-900/50' : 'hover:bg-ink-100 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Comment Button */}
             {allowReply && !isPreview && (
               <button
                 type="button"
-                onClick={() => setRepliesOpen((o) => !o)}
+                onClick={() => {
+                  const next = !repliesOpen;
+                  setRepliesOpen(next);
+                  if (next) setTimeout(() => replyInputRef.current?.focus(), 60);
+                }}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${repliesOpen || replies.length > 0
                     ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50/90 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200'
                     : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
                   }`}
               >
                 <MessageSquare size={12} />
-                <span>Staff Chat ({replies.length})</span>
+                <span>Comment ({replies.length})</span>
                 {repliesOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              </button>
+            )}
+
+            {/* Forward to Other Employee Button */}
+            {!isPreview && (
+              <button
+                type="button"
+                onClick={() => {
+                  setForwardOpen((o) => !o);
+                  setForwardSuccess('');
+                  setForwardError('');
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                  forwardOpen || forwards.length > 0
+                    ? 'border-teal-200 dark:border-teal-500/40 bg-teal-50/90 dark:bg-teal-950/60 text-teal-700 dark:text-teal-200'
+                    : 'border-black/10 dark:border-white/15 bg-white/75 dark:bg-white/5 text-ink-600 dark:text-slate-300 hover:bg-white'
+                }`}
+                title="Forward this notice to another employee"
+              >
+                <Forward size={12} />
+                <span>Forward{forwards.length > 0 ? ` (${forwards.length})` : ''}</span>
               </button>
             )}
 
@@ -455,6 +649,91 @@ export default function AnnouncementCard({
             )}
           </div>
         </div>
+
+        {/* Forward Confirmation Banner */}
+        {forwardSuccess && (
+          <div className="rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-500/40 px-3 py-1.5 text-xs font-bold text-teal-800 dark:text-teal-200 flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5"><Forward size={12} /> {forwardSuccess}</span>
+            <button type="button" onClick={() => setForwardSuccess('')}><X size={12} /></button>
+          </div>
+        )}
+
+        {/* Forward to Staff Drawer */}
+        {forwardOpen && !isPreview && (
+          <form onSubmit={handleForwardSubmit} className="mt-2 rounded-2xl border border-teal-200 dark:border-teal-500/40 bg-teal-50/50 dark:bg-[#061c24] p-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 font-extrabold text-teal-800 dark:text-teal-200">
+                <Forward size={13} /> Forward to Employee(s) ({forwardSelected.length})
+              </span>
+              <button type="button" onClick={() => setForwardOpen(false)} className="text-ink-400 hover:text-rose-600">
+                <X size={14} />
+              </button>
+            </div>
+
+            {forwardError && <p className="text-[11px] font-semibold text-rose-600">{forwardError}</p>}
+
+            <div className="relative">
+              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input
+                value={forwardSearch}
+                onChange={(e) => setForwardSearch(e.target.value)}
+                placeholder="Search employee name or role…"
+                className="w-full rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-teal-500"
+              />
+            </div>
+
+            <div className="max-h-36 overflow-y-auto rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#091638] p-1 space-y-0.5">
+              {chatStaff
+                .filter((s) => String(s._id) !== uid)
+                .filter((s) => `${s.name} ${s.role || ''} ${s.department || ''}`.toLowerCase().includes(forwardSearch.toLowerCase()))
+                .map((s) => {
+                  const id = String(s._id);
+                  const checked = forwardSelected.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() =>
+                        setForwardSelected((prev) =>
+                          prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                        )
+                      }
+                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left transition ${
+                        checked
+                          ? 'bg-teal-50 dark:bg-teal-900/40 text-teal-900 dark:text-teal-100 font-bold'
+                          : 'text-ink-700 dark:text-slate-200 hover:bg-ink-50 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-teal-600 bg-teal-600 text-white' : 'border-ink-300 dark:border-slate-500'}`}>
+                          {checked && <Check size={10} />}
+                        </span>
+                        <span className="truncate">{s.name}</span>
+                      </span>
+                      <span className="text-[10px] text-ink-400">{s.role}</span>
+                    </button>
+                  );
+                })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                value={forwardNote}
+                onChange={(e) => setForwardNote(e.target.value)}
+                placeholder="Optional note (e.g. Please check this update)…"
+                className="flex-1 rounded-xl border border-teal-200 dark:border-teal-500/40 bg-white dark:bg-[#0b183d] px-3 py-1.5 text-xs outline-none focus:border-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={forwarding || forwardSelected.length === 0}
+                className="inline-flex items-center gap-1 rounded-xl bg-teal-600 hover:bg-teal-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs disabled:opacity-45 transition"
+              >
+                <Forward size={12} />
+                {forwarding ? 'Forwarding…' : 'Send Forward'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Admin Read Receipts Drawer */}
         {canManage && showReceipts && (

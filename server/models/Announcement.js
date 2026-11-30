@@ -21,6 +21,28 @@ const attachmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const reactionSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    userName: { type: String, default: '' },
+    emoji: { type: String, enum: ['👍', '❤️', '👏', '🔥', '✅'], default: '👍' },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const forwardSchema = new mongoose.Schema(
+  {
+    fromUser: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    fromUserName: { type: String, default: '' },
+    toUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    toUserNames: [{ type: String }],
+    note: { type: String, default: '', trim: true, maxlength: 500 },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const replySchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
@@ -63,6 +85,8 @@ const announcementSchema = new mongoose.Schema(
     postedByRole: { type: String, trim: true, default: 'admin' },
     attachments: [attachmentSchema],
     acknowledgedBy: [acknowledgementSchema],
+    reactions: [reactionSchema],
+    forwards: [forwardSchema],
     replies: [replySchema],
   },
   { timestamps: true }
