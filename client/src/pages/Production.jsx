@@ -69,6 +69,8 @@ export default function Production() {
   // ── Recipe Modal & View States ──
   const [recipeModalOpen, setRecipeModalOpen] = useState(false);
   const [editingRecipeId, setEditingRecipeId] = useState(null);
+  const [recipeModalError, setRecipeModalError] = useState('');
+  const [savingRecipe, setSavingRecipe] = useState(false);
   const [recipeViewMode, setRecipeViewMode] = useState('table'); // 'table' | 'grid'
   const [recipeSearch, setRecipeSearch] = useState('');
   const [recipeStationTab, setRecipeStationTab] = useState('all'); // 'all' | 'kitchen' | 'bar'
@@ -408,15 +410,22 @@ export default function Production() {
         ingredients: [{ material: '', quantity: 1, unit: '', notes: '' }],
       });
     }
+    setRecipeModalError('');
     setRecipeModalOpen(true);
   };
 
   // ── Save Recipe Form ──
   const handleSaveRecipe = async (e) => {
     e.preventDefault();
+    setRecipeModalError('');
+    const setModalAndPageError = (msg) => {
+      setRecipeModalError(msg);
+      showError(msg);
+    };
+
     const trimRecipeName = recipeForm.name.trim();
     if (!trimRecipeName) {
-      showError('Recipe name is required');
+      setModalAndPageError('Formula Name is required.');
       return;
     }
 
@@ -425,35 +434,51 @@ export default function Production() {
       return String(r.name || '').trim().toLowerCase() === trimRecipeName.toLowerCase();
     });
     if (dupFormula) {
-      showError(`A production formula named "${trimRecipeName}" already exists (${dupFormula.code}). Duplicate name is not allowed.`);
+      setModalAndPageError(`A production formula named "${trimRecipeName}" already exists (${dupFormula.code}). Duplicate name is not allowed.`);
+      return;
+    }
+
+    if (!(Number(recipeForm.yieldQuantity) > 0)) {
+      setModalAndPageError('Standard Yield Quantity must be greater than zero.');
+      return;
+    }
+    if (!String(recipeForm.yieldUnit || '').trim()) {
+      setModalAndPageError('Please select a Yield Unit.');
+      return;
+    }
+
+    const validIngredients = recipeForm.ingredients.filter(i => i.material && Number(i.quantity) > 0);
+    if (validIngredients.length === 0) {
+      setModalAndPageError('Please add at least one ingredient with a material selected and quantity > 0.');
       return;
     }
 
     let targetMatId = recipeForm.targetMaterial;
 
-    // If user clicked create new material
-    if (recipeForm.isCreatingNewMaterial) {
-      const trimMatCode = (recipeForm.newMaterialCode || '').trim();
-      const trimMatName = (recipeForm.newMaterialName || '').trim();
-      if (!trimMatCode) {
-        showError('Item code is required for the new production item');
-        return;
-      }
-      if (!trimMatName) {
-        showError('Please enter a name for the new production item');
-        return;
-      }
-      const dupMatCode = rawMaterials.find(m => String(m.code || '').trim().toLowerCase() === trimMatCode.toLowerCase());
-      if (dupMatCode) {
-        showError(`Item code "${trimMatCode}" is already used by "${dupMatCode.name}". Duplicate code is not allowed.`);
-        return;
-      }
-      const dupMatName = rawMaterials.find(m => String(m.name || '').trim().toLowerCase() === trimMatName.toLowerCase());
-      if (dupMatName) {
-        showError(`An item named "${trimMatName}" already exists (Code: ${dupMatName.code || '—'}). Select it instead of creating a duplicate.`);
-        return;
-      }
-      try {
+    setSavingRecipe(true);
+    try {
+      // If user clicked create new material
+      if (recipeForm.isCreatingNewMaterial) {
+        const trimMatCode = (recipeForm.newMaterialCode || '').trim();
+        const trimMatName = (recipeForm.newMaterialName || '').trim();
+        if (!trimMatCode) {
+          setModalAndPageError('Item code is required for the new production item.');
+          return;
+        }
+        if (!trimMatName) {
+          setModalAndPageError('Please enter a name for the new production item.');
+          return;
+        }
+        const dupMatCode = rawMaterials.find(m => String(m.code || '').trim().toLowerCase() === trimMatCode.toLowerCase());
+        if (dupMatCode) {
+          setModalAndPageError(`Item code "${trimMatCode}" is already used by "${dupMatCode.name}". Duplicate code is not allowed.`);
+          return;
+        }
+        const dupMatName = rawMaterials.find(m => String(m.name || '').trim().toLowerCase() === trimMatName.toLowerCase());
+        if (dupMatName) {
+          setModalAndPageError(`An item named "${trimMatName}" already exists (Code: ${dupMatName.code || '—'}). Select it instead of creating a duplicate.`);
+          return;
+        }
         const createMatRes = await api.post('/materials', {
           code: trimMatCode,
           name: trimMatName,
@@ -470,34 +495,24 @@ export default function Production() {
           reorderLevel: 5,
         });
         targetMatId = createMatRes.data._id;
-      } catch (err) {
-        showError(err.response?.data?.message || err.message || 'Failed to create target material');
+      }
+
+      if (!targetMatId) {
+        setModalAndPageError('Please select or create the Target Produced Item in Inventory.');
         return;
       }
-    }
 
-    if (!targetMatId) {
-      showError('Please select or create the target produced item');
-      return;
-    }
+      const payload = {
+        name: trimRecipeName,
+        code: recipeForm.code,
+        station: recipeForm.station,
+        targetMaterial: targetMatId,
+        yieldQuantity: Number(recipeForm.yieldQuantity) || 1,
+        yieldUnit: recipeForm.yieldUnit || 'kg',
+        instructions: recipeForm.instructions,
+        ingredients: validIngredients,
+      };
 
-    const payload = {
-      name: recipeForm.name,
-      code: recipeForm.code,
-      station: recipeForm.station,
-      targetMaterial: targetMatId,
-      yieldQuantity: Number(recipeForm.yieldQuantity) || 1,
-      yieldUnit: recipeForm.yieldUnit || 'kg',
-      instructions: recipeForm.instructions,
-      ingredients: recipeForm.ingredients.filter(i => i.material && Number(i.quantity) > 0),
-    };
-
-    if (payload.ingredients.length === 0) {
-      showError('Please add at least one ingredient with a quantity > 0');
-      return;
-    }
-
-    try {
       if (editingRecipeId) {
         await api.put(`/production/recipes/${editingRecipeId}`, payload);
         showSuccess('Production recipe updated successfully!');
@@ -508,7 +523,9 @@ export default function Production() {
       setRecipeModalOpen(false);
       await loadData();
     } catch (err) {
-      showError(err.response?.data?.message || err.message || 'Failed to save recipe');
+      setModalAndPageError(err.response?.data?.message || err.message || 'Failed to save recipe');
+    } finally {
+      setSavingRecipe(false);
     }
   };
 
@@ -1631,7 +1648,13 @@ export default function Production() {
           onClose={() => setRecipeModalOpen(false)}
           maxWidth="max-w-2xl"
         >
-          <form onSubmit={handleSaveRecipe} className="space-y-4">
+          <form onSubmit={handleSaveRecipe} noValidate className="space-y-4">
+            {recipeModalError && (
+              <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+                <AlertCircle size={15} className="shrink-0 text-red-600" />
+                <span>{recipeModalError}</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">
@@ -1931,6 +1954,14 @@ export default function Production() {
               />
             </div>
 
+            {/* Inline Modal Error near action buttons */}
+            {recipeModalError && (
+              <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">
+                <AlertCircle size={15} className="shrink-0 text-red-600" />
+                <span>{recipeModalError}</span>
+              </div>
+            )}
+
             {/* Submit & Cancel */}
             <div className="flex justify-end gap-2 pt-2 border-t border-ink-100">
               <button
@@ -1942,9 +1973,10 @@ export default function Production() {
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                disabled={savingRecipe}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shadow-xs cursor-pointer"
               >
-                Save Formula
+                {savingRecipe ? 'Saving Formula…' : 'Save Formula'}
               </button>
             </div>
           </form>

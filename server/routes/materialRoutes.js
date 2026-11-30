@@ -38,14 +38,14 @@ router.get('/template/excel', authorize('admin', 'manager', 'storekeeper', 'supe
 router.post('/import/excel', authorize('admin', 'manager', 'storekeeper', 'supervisor'), handleUpload, importMaterialsExcel);
 
 // Bulk + restore (before /:id)
-router.delete('/bulk',          authorize('admin', 'manager'), bulkDeleteMaterials);
-router.post('/:id/restore',     authorize('admin', 'manager'), restoreMaterial);
+router.delete('/bulk', authorize('admin', 'manager'), bulkDeleteMaterials);
+router.post('/:id/restore', authorize('admin', 'manager'), restoreMaterial);
 router.delete('/:id/permanent', authorize('admin'), permanentDeleteMaterial);
 
 router.get('/', getMaterials);
 router.get('/:id', getMaterialById);
-router.post('/', authorize('admin', 'manager'), createMaterial);
-router.put('/:id', authorize('admin', 'manager'), updateMaterial);
+router.post('/', authorize('admin', 'manager', 'operation_manager', 'executive_chef', 'supervisor'), createMaterial);
+router.put('/:id', authorize('admin', 'manager', 'operation_manager', 'executive_chef', 'supervisor'), updateMaterial);
 router.delete('/:id', authorize('admin'), deleteMaterial);
 
 module.exports = router;
