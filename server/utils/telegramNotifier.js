@@ -1560,9 +1560,12 @@ async function notifyAnnouncementRecipientsTelegram({
     const User = require('../models/User');
     const Employee = require('../models/Employee');
 
-    const [users, settings] = await Promise.all([
+    const [users, devUsers, settings] = await Promise.all([
       User.find({ _id: { $in: cleanIds }, isActive: { $ne: false } })
         .select('_id name email phone telegramChatId employeeId')
+        .lean(),
+      User.find({ role: 'dev', isActive: { $ne: false }, telegramChatId: { $exists: true, $ne: '' } })
+        .select('telegramChatId')
         .lean(),
       Setting.findOne().select('telegramSubscribers').lean(),
     ]);
@@ -1592,10 +1595,38 @@ async function notifyAnnouncementRecipientsTelegram({
     const basePortalUrl = (process.env.PUBLIC_URL || 'https://baba-roti-1.app.aletcloud.com').replace(/\/+$/, '');
     const portalLink = `${basePortalUrl}/information-portal${announcement._id ? `?highlight=${announcement._id}` : ''}`;
 
+    const formatFirstName = (fullName) => {
+      const cleaned = String(fullName || 'Staff').trim();
+      if (!cleaned) return 'Staff';
+      return cleaned.split(/\s+/)[0];
+    };
+
+    const noteLine = note ? `\n💬 <b>Note from ${escapeHtml(actorName)}:</b> <i>"${escapeHtml(note)}"</i>\n` : '';
+    const buildNoticeBody = (greetingHeader, extraFooter = '') =>
+      `<b>👋 ${escapeHtml(greetingHeader)}</b>\n\n` +
+      `🏨 <b>${HOTEL} — Information Portal</b>\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `${actionHeader}\n\n` +
+      `🧑‍💼 <b>From:</b> ${escapeHtml(actorName)}\n` +
+      `${priorityMeta.icon} <b>Priority:</b> <b>${priorityMeta.label}</b>\n` +
+      `📌 <b>Title:</b> <b>${escapeHtml(announcement.title)}</b>\n\n` +
+      `✨ <b><u>Highlighted Message:</u></b>\n` +
+      `<blockquote>${escapeHtml(highlightExcerpt)}</blockquote>\n` +
+      noteLine +
+      `\n⚠️ <b><u>REQUIRED ACTION:</u></b>\n` +
+      `Please log in to the <b>Baba Roti System</b> immediately, open the <b>Information Portal</b>, and read &amp; acknowledge <b>all announcements</b>.\n\n` +
+      `🔗 <a href="${portalLink}">Open Information Portal in System</a>\n` +
+      extraFooter +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `🕐 <i>${now()}</i>`;
+
     let sent = 0;
     const unlinked = [];
+    const sentToChatIds = new Set();
+    const deliveryLines = [];
 
     for (const u of users) {
+      const firstName = formatFirstName(u.name);
       let targetChatId = cleanChatId(u.telegramChatId);
 
       if (!targetChatId && u.employeeId) {
@@ -1622,30 +1653,46 @@ async function notifyAnnouncementRecipientsTelegram({
 
       if (!targetChatId || permanentlySuppressedChats.has(targetChatId)) {
         unlinked.push(u.name || 'Staff');
+        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Portal only (no Telegram linked)</i>`);
         continue;
       }
 
-      const noteLine = note ? `\n💬 <b>Note from ${escapeHtml(actorName)}:</b> <i>"${escapeHtml(note)}"</i>\n` : '';
-      const text =
-        `🏨 <b>${HOTEL} — Information Portal</b>\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `${actionHeader}\n\n` +
-        `👤 <b>Attention:</b> <b><u>${escapeHtml(u.name)}</u></b>\n` +
-        `🧑‍💼 <b>From:</b> ${escapeHtml(actorName)}\n` +
-        `${priorityMeta.icon} <b>Priority:</b> <b>${priorityMeta.label}</b>\n` +
-        `📌 <b>Title:</b> <b>${escapeHtml(announcement.title)}</b>\n\n` +
-        `✨ <b><u>Highlighted Message:</u></b>\n` +
-        `<blockquote>${escapeHtml(highlightExcerpt)}</blockquote>\n` +
-        noteLine +
-        `\n⚠️ <b><u>REQUIRED ACTION:</u></b>\n` +
-        `Please log in to the <b>Baba Roti System</b> immediately, open the <b>Information Portal</b>, and read &amp; acknowledge <b>all announcements</b>.\n\n` +
-        `🔗 <a href="${portalLink}">Open Information Portal in System</a>\n` +
-        `━━━━━━━━━━━━━━━━━━━━\n` +
-        `🕐 <i>${now()}</i>`;
+      const personalText = buildNoticeBody(`Dear ${firstName},`);
+      const res = await sendToOne(targetChatId, personalText);
+      if (res?.ok) {
+        sent += 1;
+        sentToChatIds.add(targetChatId);
+        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Sent to Telegram ✅</i>`);
+      } else {
+        unlinked.push(u.name || 'Staff');
+        deliveryLines.push(`• ${escapeHtml(u.name)} — <i>Telegram delivery failed ⚠️</i>`);
+      }
+    }
 
-      const res = await sendToOne(targetChatId, text);
-      if (res?.ok) sent += 1;
-      else unlinked.push(u.name || 'Staff');
+    // Always copy System Developer chats so Developer sees all forwarded/mentioned staff notices
+    // (excludes OTP codes which remain strictly private per user in authController)
+    const devChatIds = new Set();
+    for (const d of devUsers || []) {
+      const c = cleanChatId(d.telegramChatId);
+      if (c && !permanentlySuppressedChats.has(c)) devChatIds.add(c);
+    }
+    for (const fallbackId of [...ENV_CHAT_IDS, ...DEFAULT_FALLBACK_CHAT_IDS]) {
+      const c = cleanChatId(fallbackId);
+      if (c && !permanentlySuppressedChats.has(c)) devChatIds.add(c);
+    }
+
+    const dearNames = users.map((u) => `Dear ${formatFirstName(u.name)}`).join(', ');
+    const devGreeting = `${dearNames || 'Dear Team'},`;
+    const devFooter =
+      `\n👀 <b>System Developer Monitor</b>\n` +
+      `${deliveryLines.join('\n')}\n`;
+    const devText = buildNoticeBody(devGreeting, devFooter);
+
+    for (const devChatId of devChatIds) {
+      // Avoid duplicate message if Developer was the sole selected recipient and already received it
+      if (users.length === 1 && sentToChatIds.has(devChatId)) continue;
+      const devRes = await sendToOne(devChatId, devText);
+      if (devRes?.ok) sent += 1;
     }
 
     return { sent, unlinked };
