@@ -40,10 +40,6 @@ function canUserSeeAnnouncement(doc, user) {
 
 function sortAnnouncements(list) {
   return [...list].sort((a, b) => {
-    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-    const pa = PRIORITY_RANK[a.priority] ?? 2;
-    const pb = PRIORITY_RANK[b.priority] ?? 2;
-    if (pa !== pb) return pa - pb;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 }
