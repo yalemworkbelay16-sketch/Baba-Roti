@@ -312,7 +312,14 @@ export default function AnnouncementCard({
         .filter((s) => forwardSelected.includes(String(s._id)))
         .map((s) => s.name)
         .join(', ');
-      setForwardSuccess(`Forwarded to ${names || 'selected staff'}`);
+      const tgSent = res.data?.telegramSent || 0;
+      const tgUnlinked = res.data?.telegramUnlinked || [];
+      const tgNote = tgSent > 0
+        ? ` · Telegram bot alert sent (${tgSent})`
+        : tgUnlinked.length > 0
+          ? ' · Saved in Portal (no Telegram linked for staff)'
+          : '';
+      setForwardSuccess(`Forwarded to ${names || 'selected staff'}${tgNote}`);
       setForwardSelected([]);
       setForwardNote('');
       setForwardOpen(false);

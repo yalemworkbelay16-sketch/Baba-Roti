@@ -4,6 +4,7 @@ const Announcement = require('../models/Announcement');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const notify = require('../utils/notificationHelper');
+const tg = require('../utils/telegramNotifier');
 const { logActivity } = require('../utils/activityLogger');
 
 const PRIORITY_RANK = { urgent: 0, medium: 1, normal: 2 };
@@ -281,6 +282,16 @@ const createAnnouncement = asyncHandler(async (req, res) => {
     targetUserIds,
   });
 
+  // Send direct Telegram Bot highlight & guidance DM to each mentioned/targeted employee
+  if (recipientSet.size > 0) {
+    tg.notifyAnnouncementRecipientsTelegram({
+      announcement: populated,
+      recipientUserIds: Array.from(recipientSet),
+      actorName: req.user.name || postedByRoleLabel,
+      actionType: 'mention',
+    }).catch(() => { });
+  }
+
   try {
     logActivity(req, {
       action: 'CREATE_ANNOUNCEMENT',
@@ -443,6 +454,19 @@ const addAnnouncementReply = asyncHandler(async (req, res) => {
     });
   }
 
+  const replyMentionIds = cleanMentions
+    .map((id) => String(id))
+    .filter((id) => id !== senderId);
+  if (replyMentionIds.length > 0) {
+    tg.notifyAnnouncementRecipientsTelegram({
+      announcement: populated,
+      recipientUserIds: replyMentionIds,
+      actorName: req.user.name || 'Colleague',
+      actionType: 'reply_mention',
+      note: text,
+    }).catch(() => { });
+  }
+
   res.status(201).json(formatForUser(populated, req.user._id));
 });
 
@@ -602,6 +626,14 @@ const forwardAnnouncement = asyncHandler(async (req, res) => {
     targetUserIds: recipientIds.map((id) => String(id)),
   });
 
+  const tgResult = await tg.notifyAnnouncementRecipientsTelegram({
+    announcement: populated,
+    recipientUserIds: recipientIds.map((id) => String(id)),
+    actorName: req.user.name || 'Colleague',
+    actionType: 'forward',
+    note: notePreview,
+  });
+
   try {
     logActivity(req, {
       action: 'FORWARD_ANNOUNCEMENT',
@@ -611,7 +643,10 @@ const forwardAnnouncement = asyncHandler(async (req, res) => {
     });
   } catch (_) {}
 
-  res.json(formatForUser(populated, req.user._id));
+  const out = formatForUser(populated, req.user._id);
+  out.telegramSent = tgResult?.sent || 0;
+  out.telegramUnlinked = tgResult?.unlinked || [];
+  res.json(out);
 });
 
 // ── POST /api/announcements/:id/acknowledge ───────────────────────────

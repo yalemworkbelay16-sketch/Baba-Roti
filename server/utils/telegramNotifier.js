@@ -1541,6 +1541,120 @@ ${voucherNo ? `🔖 <b>Voucher:</b>    <code>${voucherNo}</code>\n` : ''}🍽️
   );
 }
 
+/**
+ * Send a direct Telegram Bot highlight & guidance message whenever a staff member
+ * is @mentioned in an announcement/comment or forwarded an announcement.
+ */
+async function notifyAnnouncementRecipientsTelegram({
+  announcement,
+  recipientUserIds = [],
+  actorName = 'System Administrator',
+  actionType = 'mention', // 'mention' | 'forward' | 'reply_mention'
+  note = '',
+}) {
+  try {
+    if (!BOT_TOKEN || BOT_TOKEN === 'your_bot_token_here') return { sent: 0, unlinked: [] };
+    const cleanIds = [...new Set((recipientUserIds || []).map((id) => String(id)).filter(Boolean))];
+    if (cleanIds.length === 0 || !announcement) return { sent: 0, unlinked: [] };
+
+    const User = require('../models/User');
+    const Employee = require('../models/Employee');
+
+    const [users, settings] = await Promise.all([
+      User.find({ _id: { $in: cleanIds }, isActive: { $ne: false } })
+        .select('_id name email phone telegramChatId employeeId')
+        .lean(),
+      Setting.findOne().select('telegramSubscribers').lean(),
+    ]);
+
+    const subscribers = settings?.telegramSubscribers || [];
+    const empIds = users.map((u) => u.employeeId).filter(Boolean);
+    const employees = empIds.length
+      ? await Employee.find({ _id: { $in: empIds } }).select('_id telegramChatId phone email name').lean()
+      : [];
+    const empMap = new Map(employees.map((e) => [String(e._id), e]));
+
+    const priorityMeta = {
+      urgent: { icon: '🔴', label: 'URGENT (Action Required)' },
+      medium: { icon: '🟡', label: 'MEDIUM PRIORITY' },
+      normal: { icon: '🟢', label: 'NORMAL NOTICE' },
+    }[announcement.priority] || { icon: '📢', label: 'ANNOUNCEMENT' };
+
+    const actionHeader =
+      actionType === 'forward'
+        ? '↪️ <b>ANNOUNCEMENT FORWARDED TO YOU</b>'
+        : actionType === 'reply_mention'
+          ? '💬 <b>YOU WERE MENTIONED IN STAFF CHAT</b>'
+          : '📣 <b>YOU WERE MENTIONED IN AN ANNOUNCEMENT</b>';
+
+    const cleanBody = String(announcement.message || '').replace(/\*\*/g, '').trim();
+    const highlightExcerpt = cleanBody.length > 260 ? `${cleanBody.slice(0, 260)}…` : cleanBody;
+    const basePortalUrl = (process.env.PUBLIC_URL || 'https://baba-roti-1.app.aletcloud.com').replace(/\/+$/, '');
+    const portalLink = `${basePortalUrl}/information-portal${announcement._id ? `?highlight=${announcement._id}` : ''}`;
+
+    let sent = 0;
+    const unlinked = [];
+
+    for (const u of users) {
+      let targetChatId = cleanChatId(u.telegramChatId);
+
+      if (!targetChatId && u.employeeId) {
+        const linkedEmp = empMap.get(String(u.employeeId));
+        if (linkedEmp?.telegramChatId) targetChatId = cleanChatId(linkedEmp.telegramChatId);
+      }
+
+      if (!targetChatId && subscribers.length > 0) {
+        const uPhone = (u.phone || '').replace(/\D/g, '').slice(-9);
+        const uEmail = (u.email || '').toLowerCase().trim();
+        const uName = (u.name || '').toLowerCase().trim();
+        const sub = subscribers.find((s) => {
+          const sPhone = (s.phone || '').replace(/\D/g, '').slice(-9);
+          const sUser = (s.username || '').toLowerCase().trim();
+          const sName = (s.name || '').toLowerCase().trim();
+          return (
+            (uPhone && sPhone && sPhone === uPhone) ||
+            (uEmail && (sUser === uEmail || sName === uEmail)) ||
+            (uName && sName === uName)
+          );
+        });
+        if (sub?.chatId) targetChatId = cleanChatId(sub.chatId);
+      }
+
+      if (!targetChatId || permanentlySuppressedChats.has(targetChatId)) {
+        unlinked.push(u.name || 'Staff');
+        continue;
+      }
+
+      const noteLine = note ? `\n💬 <b>Note from ${escapeHtml(actorName)}:</b> <i>"${escapeHtml(note)}"</i>\n` : '';
+      const text =
+        `🏨 <b>${HOTEL} — Information Portal</b>\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `${actionHeader}\n\n` +
+        `👤 <b>Attention:</b> <b><u>${escapeHtml(u.name)}</u></b>\n` +
+        `🧑‍💼 <b>From:</b> ${escapeHtml(actorName)}\n` +
+        `${priorityMeta.icon} <b>Priority:</b> <b>${priorityMeta.label}</b>\n` +
+        `📌 <b>Title:</b> <b>${escapeHtml(announcement.title)}</b>\n\n` +
+        `✨ <b><u>Highlighted Message:</u></b>\n` +
+        `<blockquote>${escapeHtml(highlightExcerpt)}</blockquote>\n` +
+        noteLine +
+        `\n⚠️ <b><u>REQUIRED ACTION:</u></b>\n` +
+        `Please log in to the <b>Baba Roti System</b> immediately, open the <b>Information Portal</b>, and read &amp; acknowledge <b>all announcements</b>.\n\n` +
+        `🔗 <a href="${portalLink}">Open Information Portal in System</a>\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `🕐 <i>${now()}</i>`;
+
+      const res = await sendToOne(targetChatId, text);
+      if (res?.ok) sent += 1;
+      else unlinked.push(u.name || 'Staff');
+    }
+
+    return { sent, unlinked };
+  } catch (err) {
+    console.warn('[Telegram] Portal mention/forward notify error:', err.message);
+    return { sent: 0, unlinked: [] };
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────
 module.exports = {
   HOTEL,
@@ -1579,6 +1693,7 @@ module.exports = {
   notifyConsumptionCreated,
   notifyConsumptionApproved,
   notifyStaffQuotaExceeded,
+  notifyAnnouncementRecipientsTelegram,
   notifyStockRequestCreated,
   notifyStockRequestApproved,
   notifyStockIssued,
