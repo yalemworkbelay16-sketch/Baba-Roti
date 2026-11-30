@@ -26,6 +26,7 @@ import POS from './pages/POS';
 import CaptainOrder from './pages/CaptainOrder';
 import CashSales from './pages/CashSales';
 import DigitalMenu from './pages/DigitalMenu';
+import InformationPortal from './pages/InformationPortal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { SessionTimeoutProvider } from './context/SessionTimeoutContext';
 import SessionTimeoutModal from './components/common/SessionTimeoutModal';
@@ -56,6 +57,7 @@ function App() {
           >
             <Route path="/" element={<HomeRoute />} />
             <Route path="/dashboard" element={<HomeRoute />} />
+            <Route path="/information-portal" element={<InformationPortal />} />
             <Route path="/pos" element={<ProtectedRoute module="subsystem" navKey="pos"><POS /></ProtectedRoute>} />
             <Route path="/captain-order" element={<ProtectedRoute module="subsystem" navKey="captainOrder"><CaptainOrder /></ProtectedRoute>} />
             <Route path="/cash-sales" element={<ProtectedRoute module="subsystem" navKey="cashSales" roles={['admin', 'manager', 'operation_manager', 'finance', 'supervisor', 'cashier', 'storekeeper', 'dev']}><CashSales /></ProtectedRoute>} />

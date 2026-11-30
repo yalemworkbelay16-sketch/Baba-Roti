@@ -16,6 +16,7 @@ function push({
   severity = 'info',
   userId,
   targetUserId = null,
+  targetUserIds = [],
   allowedRoles = [],
 }) {
   const idStr = entityId ? String(entityId) : '';
@@ -35,6 +36,7 @@ function push({
     severity,
     createdBy: userId || null,
     targetUserId: targetUserId || null,
+    targetUserIds: Array.isArray(targetUserIds) ? targetUserIds : [],
     allowedRoles: Array.isArray(allowedRoles) ? allowedRoles : [],
   }).catch(err => console.warn('[Notification] push failed:', err.message));
 }

@@ -4,9 +4,11 @@ import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import MobileBottomNav from './MobileBottomNav';
 import AiChat from '../AiChat';
+import AnnouncementEnforcementModal from '../announcements/AnnouncementEnforcementModal';
 
 const titles = {
   '/': 'Dashboard',
+  '/information-portal': 'Information Portal',
   '/pos': 'POS Ordering',
   '/captain-order': 'Captain Order',
   '/cash-sales': 'Baba Consumption',
@@ -96,6 +98,9 @@ const DashboardLayout = () => {
 
       {/* Fixed Mobile Bottom Navigation (Home, Orders, Inventory, Finance, More) */}
       <MobileBottomNav onOpenMenu={() => setSidebarOpen(true)} />
+
+      {/* Login & Live Daily Announcement Enforcement Modal */}
+      <AnnouncementEnforcementModal />
 
       {/* AI Chat — floats over every page */}
       <AiChat />

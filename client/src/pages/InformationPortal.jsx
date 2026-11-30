@@ -1,0 +1,742 @@
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Megaphone, Plus, Search, Users, UserCheck, AtSign, AlertOctagon,
+  AlertTriangle, CheckCircle2, ShieldAlert, Pin, Calendar, X, Send, Sparkles,
+} from 'lucide-react';
+import api from '../api/axios';
+import { useAuth } from '../context/AuthContext';
+import AnnouncementCard, { PRIORITY_CONFIG } from '../components/announcements/AnnouncementCard';
+import { getLocalDateKey } from '../utils/dateTime';
+
+const DAILY_TEMPLATES = [
+  {
+    label: "Today's Announcement",
+    title: "Today's Announcement",
+    priority: 'normal',
+    message: 'Welcome to the system. Please ensure all daily activities are completed before the end of the working day.',
+  },
+  {
+    label: 'Maintenance Notice',
+    title: 'System Maintenance Notice',
+    priority: 'medium',
+    message: 'The system will undergo scheduled maintenance. Please save and finalize all pending vouchers in advance.',
+  },
+  {
+    label: 'Urgent Action Alert',
+    title: 'Urgent Operational Notice',
+    priority: 'urgent',
+    message: 'Immediate attention required from all assigned staff. Please review this notice and acknowledge before proceeding.',
+  },
+];
+
+const emptyDraft = () => ({
+  title: '',
+  message: '',
+  priority: 'normal',
+  audienceType: 'all',
+  targetUsers: [],
+  mentions: [],
+  requireAcknowledge: false,
+  showOnLogin: true,
+  pinned: false,
+  activeDate: getLocalDateKey(),
+});
+
+export default function InformationPortal() {
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const highlightId = searchParams.get('highlight') || '';
+
+  const canManage = ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
+
+  const [announcements, setAnnouncements] = useState([]);
+  const [staffList, setStaffList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [priorityFilter, setPriorityFilter] = useState('all'); // 'all' | 'urgent' | 'medium' | 'normal' | 'mentioned' | 'archived'
+  const [search, setSearch] = useState('');
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState(emptyDraft);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [mentionPickerQuery, setMentionPickerQuery] = useState('');
+  const [inlineMentionQuery, setInlineMentionQuery] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [acknowledgingId, setAcknowledgingId] = useState(null);
+  const textareaRef = useRef(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const scope = canManage ? 'manage' : 'feed';
+      const [annRes, staffRes] = await Promise.all([
+        api.get('/announcements/portal', { params: { scope } }),
+        canManage ? api.get('/announcements/staff-options') : Promise.resolve({ data: [] }),
+      ]);
+      setAnnouncements(Array.isArray(annRes.data) ? annRes.data : []);
+      setStaffList(Array.isArray(staffRes.data) ? staffRes.data : []);
+    } catch {
+      setAnnouncements([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [canManage]);
+
+  useEffect(() => {
+    loadData();
+    const onRefresh = () => loadData();
+    window.addEventListener('announcements:refresh', onRefresh);
+    return () => window.removeEventListener('announcements:refresh', onRefresh);
+  }, [loadData]);
+
+  // Stats
+  const stats = useMemo(() => {
+    const active = announcements.filter((a) => a.isActive !== false);
+    const urgent = active.filter((a) => a.priority === 'urgent').length;
+    const medium = active.filter((a) => a.priority === 'medium').length;
+    const normal = active.filter((a) => a.priority === 'normal').length;
+    const unread = active.filter((a) => !a.isAcknowledged).length;
+    return { total: active.length, urgent, medium, normal, unread };
+  }, [announcements]);
+
+  // Filtered list
+  const displayed = useMemo(() => {
+    return announcements.filter((a) => {
+      if (priorityFilter === 'archived') {
+        if (a.isActive !== false) return false;
+      } else {
+        if (a.isActive === false) return false;
+        if (priorityFilter === 'mentioned') {
+          if (!a.isMentioned && !a.isTargeted) return false;
+        } else if (priorityFilter !== 'all' && a.priority !== priorityFilter) {
+          return false;
+        }
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${a.title || ''} ${a.message || ''} ${a.postedByName || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [announcements, priorityFilter, search]);
+
+  const openNewComposer = () => {
+    setEditingId(null);
+    setDraft(emptyDraft());
+    setStaffSearch('');
+    setMentionPickerQuery('');
+    setError('');
+    setComposerOpen(true);
+  };
+
+  const handleEdit = (ann) => {
+    setEditingId(ann._id);
+    setDraft({
+      title: ann.title || '',
+      message: ann.message || '',
+      priority: ann.priority || 'normal',
+      audienceType: ann.audienceType || 'all',
+      targetUsers: (ann.targetUsers || []).map((u) => String(u._id || u)),
+      mentions: (ann.mentions || []).map((u) => String(u._id || u)),
+      requireAcknowledge: Boolean(ann.requireAcknowledge),
+      showOnLogin: ann.showOnLogin !== false,
+      pinned: Boolean(ann.pinned),
+      activeDate: ann.activeDate || getLocalDateKey(),
+    });
+    setError('');
+    setComposerOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const toggleTargetUser = (uid) => {
+    const id = String(uid);
+    setDraft((d) => {
+      const exists = d.targetUsers.includes(id);
+      return {
+        ...d,
+        targetUsers: exists ? d.targetUsers.filter((x) => x !== id) : [...d.targetUsers, id],
+      };
+    });
+  };
+
+  const toggleMentionUser = (staff) => {
+    const id = String(staff._id);
+    setDraft((d) => {
+      const exists = d.mentions.includes(id);
+      const nextMentions = exists ? d.mentions.filter((x) => x !== id) : [...d.mentions, id];
+      let nextMsg = d.message;
+      if (!exists && !d.message.toLowerCase().includes(`@${staff.name.toLowerCase()}`)) {
+        nextMsg = `${d.message ? `${d.message.trimEnd()} ` : ''}@${staff.name} `;
+      }
+      return { ...d, mentions: nextMentions, message: nextMsg };
+    });
+  };
+
+  const handleMessageChange = (val) => {
+    setDraft((d) => ({ ...d, message: val }));
+    const cursorPos = textareaRef.current?.selectionStart ?? val.length;
+    const beforeCursor = val.slice(0, cursorPos);
+    const match = beforeCursor.match(/(?:^|\s)@([A-Za-z0-9_ ]{0,25})$/);
+    if (match) {
+      setInlineMentionQuery(match[1].toLowerCase());
+    } else {
+      setInlineMentionQuery(null);
+    }
+  };
+
+  const insertInlineMention = (staff) => {
+    const val = draft.message;
+    const cursorPos = textareaRef.current?.selectionStart ?? val.length;
+    const beforeCursor = val.slice(0, cursorPos);
+    const afterCursor = val.slice(cursorPos);
+    const replaced = beforeCursor.replace(/@([A-Za-z0-9_ ]{0,25})$/, `@${staff.name} `);
+    const id = String(staff._id);
+    setDraft((d) => ({
+      ...d,
+      message: `${replaced}${afterCursor}`,
+      mentions: d.mentions.includes(id) ? d.mentions : [...d.mentions, id],
+    }));
+    setInlineMentionQuery(null);
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!draft.title.trim() || !draft.message.trim()) {
+      setError('Title and message are required.');
+      return;
+    }
+    if (draft.audienceType === 'specific' && draft.targetUsers.length === 0 && draft.mentions.length === 0) {
+      setError('Select at least 1 staff member when posting to specific staff.');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (editingId) {
+        await api.put(`/announcements/${editingId}`, draft);
+      } else {
+        await api.post('/announcements', draft);
+      }
+      setComposerOpen(false);
+      setEditingId(null);
+      setDraft(emptyDraft());
+      await loadData();
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save announcement.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAcknowledge = async (ann) => {
+    setAcknowledgingId(ann._id);
+    try {
+      await api.post(`/announcements/${ann._id}/acknowledge`);
+      await loadData();
+      window.dispatchEvent(new CustomEvent('announcements:refresh'));
+    } finally {
+      setAcknowledgingId(null);
+    }
+  };
+
+  const handleDelete = async (ann) => {
+    if (!confirm(`Delete announcement "${ann.title}"?`)) return;
+    await api.delete(`/announcements/${ann._id}`);
+    loadData();
+    window.dispatchEvent(new CustomEvent('announcements:refresh'));
+  };
+
+  const handleToggleActive = async (ann) => {
+    await api.put(`/announcements/${ann._id}`, { isActive: ann.isActive === false });
+    loadData();
+  };
+
+  const handleTogglePin = async (ann) => {
+    await api.put(`/announcements/${ann._id}`, { pinned: !ann.pinned });
+    loadData();
+  };
+
+  const filteredStaffForTargets = staffList.filter((s) =>
+    `${s.name} ${s.role} ${s.department || ''}`.toLowerCase().includes(staffSearch.toLowerCase())
+  );
+
+  const filteredStaffForMentions = staffList.filter((s) =>
+    `${s.name} ${s.role} ${s.department || ''}`.toLowerCase().includes(mentionPickerQuery.toLowerCase())
+  );
+
+  const inlineMentionMatches =
+    inlineMentionQuery !== null
+      ? staffList
+          .filter((s) => s.name.toLowerCase().includes(inlineMentionQuery))
+          .slice(0, 6)
+      : [];
+
+  const previewTargetUsers = staffList.filter((s) => draft.targetUsers.includes(String(s._id)));
+  const previewMentions = staffList.filter((s) => draft.mentions.includes(String(s._id)));
+
+  return (
+    <div className="space-y-5 pb-8">
+      {/* ── Page Header ── */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
+            <Megaphone size={21} />
+          </span>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-extrabold text-ink-900 dark:text-white tracking-tight">
+                Information Portal
+              </h1>
+              <span className="rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-500/40 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                Daily Staff Notices
+              </span>
+            </div>
+            <p className="text-xs text-ink-500 dark:text-slate-400 mt-0.5">
+              Official announcements, shift updates, urgent alerts &amp; direct staff mentions managed by System Administration.
+            </p>
+          </div>
+        </div>
+
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => (composerOpen && !editingId ? setComposerOpen(false) : openNewComposer())}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 px-4 py-2.5 text-sm font-bold text-white shadow-md transition"
+          >
+            {composerOpen && !editingId ? <X size={16} /> : <Plus size={16} />}
+            <span>{composerOpen && !editingId ? 'Close Composer' : 'Post Announcement'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* ── KPI Summary Pills ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-2xl border-2 border-red-400/70 bg-red-50/70 dark:bg-[#1a0b12] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-red-700 dark:text-red-300">
+            <span>Urgent Alerts</span>
+            <AlertOctagon size={15} />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-red-900 dark:text-red-100">{stats.urgent}</p>
+        </div>
+        <div className="rounded-2xl border-2 border-amber-400/80 bg-amber-50/70 dark:bg-[#191408] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-amber-700 dark:text-amber-300">
+            <span>Medium Notices</span>
+            <AlertTriangle size={15} />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-amber-900 dark:text-amber-100">{stats.medium}</p>
+        </div>
+        <div className="rounded-2xl border-2 border-emerald-400/80 bg-emerald-50/70 dark:bg-[#071812] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+            <span>Normal Updates</span>
+            <CheckCircle2 size={15} />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-emerald-900 dark:text-emerald-100">{stats.normal}</p>
+        </div>
+        <div className="rounded-2xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] p-3.5">
+          <div className="flex items-center justify-between text-xs font-bold text-ink-500 dark:text-slate-300">
+            <span>Needs Read</span>
+            <ShieldAlert size={15} className="text-blue-600" />
+          </div>
+          <p className="mt-1.5 text-2xl font-black text-ink-900 dark:text-white">{stats.unread}</p>
+        </div>
+      </div>
+
+      {/* ── Admin / SysDev Announcement Composer ── */}
+      {canManage && composerOpen && (
+        <form
+          onSubmit={handleSave}
+          className="rounded-3xl border border-blue-200 dark:border-[#224285] bg-white dark:bg-[#08132e] p-5 shadow-soft space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-100 dark:border-[#1b2f5e]">
+            <div className="flex items-center gap-2">
+              <Sparkles size={17} className="text-blue-600" />
+              <h2 className="text-base font-extrabold text-ink-900 dark:text-white">
+                {editingId ? 'Edit Daily Announcement' : 'Compose Daily Announcement'}
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {DAILY_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() =>
+                    setDraft((d) => ({
+                      ...d,
+                      title: tpl.title,
+                      message: tpl.message,
+                      priority: tpl.priority,
+                      requireAcknowledge: tpl.priority === 'urgent',
+                    }))
+                  }
+                  className="rounded-lg border border-ink-200 dark:border-[#1e3a73] bg-ink-50 dark:bg-[#0d1c45] px-2.5 py-1 text-[11px] font-semibold text-ink-700 dark:text-slate-200 hover:bg-blue-50 hover:text-blue-700 transition"
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">
+              <X size={14} /> {error}
+            </div>
+          )}
+
+          {/* Priority Level Cards */}
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-ink-600 dark:text-slate-300">
+              Priority &amp; Border Style *
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                { key: 'urgent', title: 'Urgent Alert', desc: 'Red border + Login enforcement', active: 'border-2 border-red-500 bg-red-50 dark:bg-[#1f0b12] text-red-800 dark:text-red-200' },
+                { key: 'medium', title: 'Medium Notice', desc: 'Yellow border + Highlighted', active: 'border-2 border-amber-400 bg-amber-50 dark:bg-[#1b1507] text-amber-900 dark:text-amber-200' },
+                { key: 'normal', title: 'Normal Update', desc: 'Green border + Daily brief', active: 'border-2 border-emerald-500 bg-emerald-50 dark:bg-[#071a13] text-emerald-900 dark:text-emerald-200' },
+              ].map((opt) => {
+                const cfg = PRIORITY_CONFIG[opt.key];
+                const Icon = cfg.icon;
+                const selected = draft.priority === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        priority: opt.key,
+                        requireAcknowledge: opt.key === 'urgent' ? true : d.requireAcknowledge,
+                      }))
+                    }
+                    className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+                      selected
+                        ? opt.active
+                        : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0c1b42] text-ink-600 dark:text-slate-300 hover:bg-ink-50'
+                    }`}
+                  >
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${cfg.iconBgCls}`}>
+                      <Icon size={16} />
+                    </span>
+                    <div>
+                      <p className="text-xs font-extrabold">{opt.title}</p>
+                      <p className="text-[10.5px] opacity-80">{opt.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Title + Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-bold text-ink-600 dark:text-slate-300">
+                Announcement Title *
+              </label>
+              <input
+                required
+                value={draft.title}
+                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                placeholder="e.g. Today's Announcement"
+                className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-2 text-sm font-medium outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-xs font-bold text-ink-600 dark:text-slate-300">
+                <Calendar size={12} /> Active Date
+              </label>
+              <input
+                type="date"
+                value={draft.activeDate}
+                onChange={(e) => setDraft((d) => ({ ...d, activeDate: e.target.value }))}
+                className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3 py-2 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+          </div>
+
+          {/* Audience Selection: All Employees vs Specific Staff (1, 2, or more) */}
+          <div className="rounded-2xl border border-ink-200/80 dark:border-[#1e3a73] bg-ink-50/40 dark:bg-[#050e24] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-ink-700 dark:text-slate-200">
+                Target Audience *
+              </label>
+              <div className="inline-flex rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] p-0.5 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => ({ ...d, audienceType: 'all', targetUsers: [] }))}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    draft.audienceType === 'all' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
+                  }`}
+                >
+                  <Users size={13} /> All Employees
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft((d) => ({ ...d, audienceType: 'specific' }))}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    draft.audienceType === 'specific' ? 'bg-blue-600 text-white' : 'text-ink-600 dark:text-slate-300'
+                  }`}
+                >
+                  <UserCheck size={13} /> Specific Staff ({draft.targetUsers.length})
+                </button>
+              </div>
+            </div>
+
+            {draft.audienceType === 'specific' && (
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+                  <input
+                    value={staffSearch}
+                    onChange={(e) => setStaffSearch(e.target.value)}
+                    placeholder="Search staff member to select (pick 1, 2, or multiple)…"
+                    className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                  {filteredStaffForTargets.map((s) => {
+                    const checked = draft.targetUsers.includes(String(s._id));
+                    return (
+                      <button
+                        key={s._id}
+                        type="button"
+                        onClick={() => toggleTargetUser(s._id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                          checked
+                            ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                            : 'border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] text-ink-700 dark:text-slate-200 hover:border-blue-400'
+                        }`}
+                      >
+                        <span>{s.name}</span>
+                        <span className={`text-[10px] ${checked ? 'text-blue-100' : 'text-ink-400'}`}>
+                          {s.role}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Message + Inline @Mention Autocomplete */}
+          <div className="relative space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-ink-600 dark:text-slate-300">
+                Message * <span className="font-normal text-ink-400">(type <code>@</code> to mention an employee)</span>
+              </label>
+            </div>
+            <textarea
+              ref={textareaRef}
+              required
+              rows={3}
+              value={draft.message}
+              onChange={(e) => handleMessageChange(e.target.value)}
+              placeholder="Write your daily announcement here… Type @Name to mention an employee directly."
+              className="w-full rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] px-3.5 py-2.5 text-sm outline-none focus:border-blue-500"
+            />
+            {inlineMentionMatches.length > 0 && (
+              <div className="absolute left-0 z-20 w-72 rounded-2xl border border-blue-200 dark:border-[#254b96] bg-white dark:bg-[#0b183d] shadow-xl p-1.5 space-y-0.5">
+                <p className="px-2 py-1 text-[10px] font-bold uppercase text-ink-400">Mention Employee</p>
+                {inlineMentionMatches.map((s) => (
+                  <button
+                    key={s._id}
+                    type="button"
+                    onClick={() => insertInlineMention(s)}
+                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-950/60"
+                  >
+                    <span className="font-bold text-ink-800 dark:text-white">@{s.name}</span>
+                    <span className="text-[10px] text-ink-400">{s.role}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Quick @Mention Employee Picker */}
+            <div className="rounded-2xl border border-indigo-200/70 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-200">
+                  <AtSign size={13} /> Mention Employee(s) ({draft.mentions.length})
+                </span>
+                <input
+                  value={mentionPickerQuery}
+                  onChange={(e) => setMentionPickerQuery(e.target.value)}
+                  placeholder="Filter staff to @mention…"
+                  className="rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-[#0b183d] px-2.5 py-1 text-xs outline-none w-48"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {filteredStaffForMentions.map((s) => {
+                  const mentioned = draft.mentions.includes(String(s._id));
+                  return (
+                    <button
+                      key={s._id}
+                      type="button"
+                      onClick={() => toggleMentionUser(s)}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        mentioned
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-[#0b183d] text-indigo-700 dark:text-indigo-200 hover:bg-indigo-100/70'
+                      }`}
+                    >
+                      <AtSign size={10} /> {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Enforcement & Display Options */}
+          <div className="flex flex-wrap items-center gap-4 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.showOnLogin}
+                onChange={(e) => setDraft((d) => ({ ...d, showOnLogin: e.target.checked }))}
+                className="h-4 w-4 rounded accent-blue-600"
+              />
+              Show Notification Popup on Login &amp; Dashboard
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-rose-700 dark:text-rose-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.requireAcknowledge || draft.priority === 'urgent'}
+                disabled={draft.priority === 'urgent'}
+                onChange={(e) => setDraft((d) => ({ ...d, requireAcknowledge: e.target.checked }))}
+                className="h-4 w-4 rounded accent-red-600"
+              />
+              Enforce Mandatory Acknowledgement (blocks until acknowledged)
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink-700 dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.pinned}
+                onChange={(e) => setDraft((d) => ({ ...d, pinned: e.target.checked }))}
+                className="h-4 w-4 rounded accent-amber-500"
+              />
+              <Pin size={12} /> Pin to Top
+            </label>
+          </div>
+
+          {/* Live Card Preview */}
+          {(draft.title.trim() || draft.message.trim()) && (
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Live Preview</p>
+              <AnnouncementCard
+                announcement={{
+                  _id: 'preview',
+                  title: draft.title || 'Preview Title',
+                  message: draft.message || 'Announcement message preview…',
+                  priority: draft.priority,
+                  audienceType: draft.audienceType,
+                  targetUsers: previewTargetUsers,
+                  mentions: previewMentions,
+                  requireAcknowledge: draft.requireAcknowledge || draft.priority === 'urgent',
+                  pinned: draft.pinned,
+                  postedByName: user?.name || 'System Administrator',
+                  createdAt: new Date().toISOString(),
+                }}
+              />
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => { setComposerOpen(false); setEditingId(null); }}
+              className="rounded-xl border border-ink-200 dark:border-[#1e3a73] px-4 py-2 text-xs font-bold text-ink-600 dark:text-slate-300 hover:bg-ink-50 transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 px-5 py-2 text-xs font-extrabold text-white shadow-sm disabled:opacity-50 transition"
+            >
+              <Send size={14} />
+              {saving ? 'Publishing…' : editingId ? 'Save Changes' : 'Publish Announcement'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── Filter Tabs & Search ── */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-ink-100 dark:border-[#1b2f5e] bg-white dark:bg-[#08132e] p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { key: 'all', label: 'All Active' },
+            { key: 'urgent', label: '🔴 Urgent' },
+            { key: 'medium', label: '🟡 Medium' },
+            { key: 'normal', label: '🟢 Normal' },
+            { key: 'mentioned', label: '@ Mentioned Me' },
+            ...(canManage ? [{ key: 'archived', label: 'Archived' }] : []),
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setPriorityFilter(tab.key)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                priorityFilter === tab.key
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-ink-50 dark:bg-[#0d1c45] text-ink-600 dark:text-slate-300 hover:bg-ink-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search announcements…"
+            className="w-full sm:w-56 rounded-xl border border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#0b183d] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-blue-500"
+          />
+        </div>
+      </div>
+
+      {/* ── Announcements Feed ── */}
+      {loading ? (
+        <div className="space-y-3 animate-pulse">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-28 rounded-2xl border border-ink-100 dark:border-[#1b2f5e] bg-white dark:bg-[#08132e]" />
+          ))}
+        </div>
+      ) : displayed.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-ink-200 dark:border-[#1e3a73] bg-white dark:bg-[#08132e] py-12 text-center">
+          <Megaphone size={28} className="mx-auto mb-2 text-ink-300" />
+          <p className="text-sm font-bold text-ink-600 dark:text-slate-300">No announcements in this view</p>
+          <p className="text-xs text-ink-400 mt-1">
+            {canManage
+              ? 'Click "Post Announcement" above to broadcast an update to all staff or specific employees.'
+              : 'Any notices or mentions posted by System Administration will appear here.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {displayed.map((ann) => (
+            <AnnouncementCard
+              key={ann._id}
+              announcement={ann}
+              currentUserId={user?._id}
+              canManage={canManage}
+              highlighted={highlightId === String(ann._id)}
+              onAcknowledge={handleAcknowledge}
+              acknowledgingId={acknowledgingId}
+              onEdit={canManage ? handleEdit : undefined}
+              onDelete={canManage ? handleDelete : undefined}
+              onToggleActive={canManage ? handleToggleActive : undefined}
+              onTogglePin={canManage ? handleTogglePin : undefined}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

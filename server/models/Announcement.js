@@ -1,0 +1,48 @@
+const mongoose = require('mongoose');
+
+const acknowledgementSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    userName: { type: String, default: '' },
+    userRole: { type: String, default: '' },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const announcementSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    message: { type: String, required: true, trim: true, maxlength: 4000 },
+    priority: {
+      type: String,
+      enum: ['urgent', 'medium', 'normal'],
+      default: 'normal',
+    },
+    audienceType: {
+      type: String,
+      enum: ['all', 'specific'],
+      default: 'all',
+    },
+    targetUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    mentions: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    requireAcknowledge: { type: Boolean, default: false },
+    showOnLogin: { type: Boolean, default: true },
+    pinned: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
+    activeDate: { type: String, trim: true, default: '' }, // optional YYYY-MM-DD
+    expiresAt: { type: Date, default: null },
+    postedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    postedByName: { type: String, trim: true, default: 'System Administrator' },
+    postedByRole: { type: String, trim: true, default: 'admin' },
+    acknowledgedBy: [acknowledgementSchema],
+  },
+  { timestamps: true }
+);
+
+announcementSchema.index({ isActive: 1, pinned: -1, createdAt: -1 });
+announcementSchema.index({ priority: 1, createdAt: -1 });
+announcementSchema.index({ targetUsers: 1 });
+announcementSchema.index({ mentions: 1 });
+
+module.exports = mongoose.model('Announcement', announcementSchema);

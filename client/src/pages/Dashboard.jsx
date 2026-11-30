@@ -39,6 +39,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import MobileDashboardView from '../components/dashboard/MobileDashboardView';
 import SalesAnalyticsSection from '../components/dashboard/SalesAnalyticsSection';
+import DashboardPortalSection from '../components/announcements/DashboardPortalSection';
 
 const formatETB = (n) =>
   `ETB ${Number(n || 0).toLocaleString('en-US', {
@@ -327,6 +328,9 @@ export default function Dashboard() {
             </button>
           </div>
         </div>
+
+        {/* ── Information Portal & Daily Staff Announcements ── */}
+        <DashboardPortalSection />
 
         {/* ── Key Performance Indicators (KPI Cards) ── */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

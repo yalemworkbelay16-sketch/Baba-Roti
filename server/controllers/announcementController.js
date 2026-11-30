@@ -1,0 +1,399 @@
+const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
+const Announcement = require('../models/Announcement');
+const Notification = require('../models/Notification');
+const User = require('../models/User');
+const notify = require('../utils/notificationHelper');
+const { logActivity } = require('../utils/activityLogger');
+
+const PRIORITY_RANK = { urgent: 0, medium: 1, normal: 2 };
+
+function isAdminOrDev(user) {
+  return ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
+}
+
+function getLocalDateKey(val = new Date()) {
+  const d = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function isAnnouncementCurrentlyValid(doc) {
+  if (!doc || doc.isActive === false) return false;
+  if (doc.expiresAt && new Date(doc.expiresAt).getTime() < Date.now()) return false;
+  return true;
+}
+
+function canUserSeeAnnouncement(doc, user) {
+  if (!doc || !user) return false;
+  if (isAdminOrDev(user)) return true;
+  if (doc.audienceType === 'all') return true;
+  const uid = String(user._id);
+  const inTargets = (doc.targetUsers || []).some((u) => String(u?._id || u) === uid);
+  const inMentions = (doc.mentions || []).some((u) => String(u?._id || u) === uid);
+  return inTargets || inMentions;
+}
+
+function sortAnnouncements(list) {
+  return [...list].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    const pa = PRIORITY_RANK[a.priority] ?? 2;
+    const pb = PRIORITY_RANK[b.priority] ?? 2;
+    if (pa !== pb) return pa - pb;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
+function formatForUser(doc, userId) {
+  const obj = doc.toObject ? doc.toObject() : { ...doc };
+  const uid = String(userId || '');
+  const ackEntry = (obj.acknowledgedBy || []).find((a) => String(a.user) === uid);
+  return {
+    ...obj,
+    isAcknowledged: Boolean(ackEntry),
+    acknowledgedAt: ackEntry?.at || null,
+    isMentioned: (obj.mentions || []).some((u) => String(u?._id || u) === uid),
+    isTargeted:
+      obj.audienceType === 'specific' &&
+      (obj.targetUsers || []).some((u) => String(u?._id || u) === uid),
+  };
+}
+
+function sanitizeIdArray(arr) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const val of arr) {
+    const idStr = String(val?._id || val || '').trim();
+    if (mongoose.Types.ObjectId.isValid(idStr) && !seen.has(idStr)) {
+      seen.add(idStr);
+      out.push(new mongoose.Types.ObjectId(idStr));
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract additional mentioned users when @Name appears in message text
+ */
+async function resolveInlineMentions(message, explicitIds = []) {
+  const ids = sanitizeIdArray(explicitIds);
+  const idSet = new Set(ids.map((id) => String(id)));
+
+  if (message && String(message).includes('@')) {
+    const activeUsers = await User.find({ isActive: { $ne: false } })
+      .select('_id name')
+      .lean();
+    const lowerMsg = String(message).toLowerCase();
+    for (const u of activeUsers) {
+      const name = String(u.name || '').trim();
+      if (!name) continue;
+      if (lowerMsg.includes(`@${name.toLowerCase()}`)) {
+        const uid = String(u._id);
+        if (!idSet.has(uid)) {
+          idSet.add(uid);
+          ids.push(u._id);
+        }
+      }
+    }
+  }
+  return ids;
+}
+
+// ── GET /api/announcements/staff-options ──────────────────────────────
+const getStaffOptions = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can manage Information Portal.');
+  }
+  const users = await User.find({ isActive: { $ne: false } })
+    .select('_id name email role department assignedStation avatar isOnline')
+    .sort({ name: 1 })
+    .lean();
+  res.json(users);
+});
+
+// ── GET /api/announcements/portal ─────────────────────────────────────
+const getPortalAnnouncements = asyncHandler(async (req, res) => {
+  const { scope = 'feed', priority = '' } = req.query;
+  const adminManage = scope === 'manage' && isAdminOrDev(req.user);
+
+  const query = {};
+  if (!adminManage) {
+    query.isActive = true;
+  }
+  if (['urgent', 'medium', 'normal'].includes(priority)) {
+    query.priority = priority;
+  }
+
+  const docs = await Announcement.find(query)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .lean();
+
+  const filtered = adminManage
+    ? docs
+    : docs.filter((d) => isAnnouncementCurrentlyValid(d) && canUserSeeAnnouncement(d, req.user));
+
+  const sorted = sortAnnouncements(filtered).map((d) => formatForUser(d, req.user._id));
+  res.json(sorted);
+});
+
+// ── GET /api/announcements/pending-enforcement ────────────────────────
+const getPendingEnforcement = asyncHandler(async (req, res) => {
+  const userId = req.user._id;
+  const docs = await Announcement.find({
+    isActive: true,
+    showOnLogin: { $ne: false },
+    'acknowledgedBy.user': { $ne: userId },
+  })
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .lean();
+
+  const visible = docs.filter((d) => {
+    if (!isAnnouncementCurrentlyValid(d)) return false;
+    if (d.audienceType === 'all') return true;
+    const uid = String(userId);
+    const inTargets = (d.targetUsers || []).some((u) => String(u?._id || u) === uid);
+    const inMentions = (d.mentions || []).some((u) => String(u?._id || u) === uid);
+    return inTargets || inMentions;
+  });
+
+  const sorted = sortAnnouncements(visible).map((d) => formatForUser(d, userId));
+  res.json(sorted);
+});
+
+// ── POST /api/announcements ───────────────────────────────────────────
+const createAnnouncement = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can post announcements.');
+  }
+
+  const {
+    title,
+    message,
+    priority = 'normal',
+    audienceType = 'all',
+    targetUsers = [],
+    mentions = [],
+    requireAcknowledge,
+    showOnLogin = true,
+    pinned = false,
+    activeDate,
+    expiresAt = null,
+  } = req.body;
+
+  if (!String(title || '').trim() || !String(message || '').trim()) {
+    res.status(400);
+    throw new Error('Announcement title and message are required.');
+  }
+
+  const normalizedPriority = ['urgent', 'medium', 'normal'].includes(priority) ? priority : 'normal';
+  const normalizedAudience = audienceType === 'specific' ? 'specific' : 'all';
+  const cleanTargets = normalizedAudience === 'specific' ? sanitizeIdArray(targetUsers) : [];
+  const cleanMentions = await resolveInlineMentions(message, mentions);
+
+  if (normalizedAudience === 'specific' && cleanTargets.length === 0 && cleanMentions.length === 0) {
+    res.status(400);
+    throw new Error('Please select at least one staff member when sending to specific staff.');
+  }
+
+  const postedByRoleLabel =
+    req.user.role === 'dev'
+      ? 'System Developer'
+      : req.user.role === 'admin'
+        ? 'Administrator'
+        : req.user.name;
+
+  const doc = await Announcement.create({
+    title: String(title).trim(),
+    message: String(message).trim(),
+    priority: normalizedPriority,
+    audienceType: normalizedAudience,
+    targetUsers: cleanTargets,
+    mentions: cleanMentions,
+    requireAcknowledge:
+      requireAcknowledge !== undefined ? Boolean(requireAcknowledge) : normalizedPriority === 'urgent',
+    showOnLogin: showOnLogin !== undefined ? Boolean(showOnLogin) : true,
+    pinned: Boolean(pinned),
+    isActive: true,
+    activeDate: activeDate !== undefined ? String(activeDate).trim() : getLocalDateKey(),
+    expiresAt: expiresAt ? new Date(expiresAt) : null,
+    postedBy: req.user._id,
+    postedByName: req.user.name || postedByRoleLabel,
+    postedByRole: req.user.role || 'admin',
+  });
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .lean();
+
+  // Push in-app Notification so Topbar bell lights up for targeted users (or all staff)
+  const recipientSet = new Set([
+    ...cleanTargets.map((id) => String(id)),
+    ...cleanMentions.map((id) => String(id)),
+  ]);
+  const targetUserIds = normalizedAudience === 'specific' ? Array.from(recipientSet) : [];
+  const severity =
+    normalizedPriority === 'urgent' ? 'error' : normalizedPriority === 'medium' ? 'warning' : 'success';
+  const icon = normalizedPriority === 'urgent' ? '🚨' : normalizedPriority === 'medium' ? '📢' : '💬';
+
+  notify.push({
+    type: 'announcement',
+    title: `${normalizedPriority === 'urgent' ? 'URGENT: ' : ''}${populated.title}`,
+    message: populated.message.slice(0, 180),
+    icon,
+    link: '/information-portal',
+    entityId: populated._id,
+    severity,
+    userId: req.user._id,
+    targetUserIds,
+  });
+
+  try {
+    logActivity(req, {
+      action: 'CREATE_ANNOUNCEMENT',
+      module: 'Information Portal',
+      description: `Posted ${normalizedPriority.toUpperCase()} announcement "${populated.title}" (${normalizedAudience === 'all' ? 'All Employees' : `${recipientSet.size} staff member(s)`})`,
+      status: normalizedPriority === 'urgent' ? 'warning' : 'success',
+      details: {
+        announcementId: populated._id,
+        priority: normalizedPriority,
+        audienceType: normalizedAudience,
+        targetCount: cleanTargets.length,
+        mentionCount: cleanMentions.length,
+      },
+    });
+  } catch (_) {}
+
+  res.status(201).json(formatForUser(populated, req.user._id));
+});
+
+// ── PUT /api/announcements/:id ────────────────────────────────────────
+const updateAnnouncement = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can update announcements.');
+  }
+
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  const {
+    title,
+    message,
+    priority,
+    audienceType,
+    targetUsers,
+    mentions,
+    requireAcknowledge,
+    showOnLogin,
+    pinned,
+    isActive,
+    activeDate,
+    expiresAt,
+  } = req.body;
+
+  if (title !== undefined) doc.title = String(title).trim();
+  if (message !== undefined) doc.message = String(message).trim();
+  if (['urgent', 'medium', 'normal'].includes(priority)) doc.priority = priority;
+  if (['all', 'specific'].includes(audienceType)) doc.audienceType = audienceType;
+  if (targetUsers !== undefined) {
+    doc.targetUsers = doc.audienceType === 'specific' ? sanitizeIdArray(targetUsers) : [];
+  } else if (doc.audienceType === 'all') {
+    doc.targetUsers = [];
+  }
+  if (mentions !== undefined || message !== undefined) {
+    doc.mentions = await resolveInlineMentions(doc.message, mentions !== undefined ? mentions : doc.mentions);
+  }
+  if (requireAcknowledge !== undefined) doc.requireAcknowledge = Boolean(requireAcknowledge);
+  if (showOnLogin !== undefined) doc.showOnLogin = Boolean(showOnLogin);
+  if (pinned !== undefined) doc.pinned = Boolean(pinned);
+  if (isActive !== undefined) doc.isActive = Boolean(isActive);
+  if (activeDate !== undefined) doc.activeDate = String(activeDate).trim();
+  if (expiresAt !== undefined) doc.expiresAt = expiresAt ? new Date(expiresAt) : null;
+
+  await doc.save();
+
+  const populated = await Announcement.findById(doc._id)
+    .populate('targetUsers', 'name role department avatar')
+    .populate('mentions', 'name role department avatar')
+    .populate('postedBy', 'name role avatar')
+    .lean();
+
+  res.json(formatForUser(populated, req.user._id));
+});
+
+// ── POST /api/announcements/:id/acknowledge ───────────────────────────
+const acknowledgeAnnouncement = asyncHandler(async (req, res) => {
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  const uid = String(req.user._id);
+  const already = (doc.acknowledgedBy || []).some((a) => String(a.user) === uid);
+  if (!already) {
+    doc.acknowledgedBy.push({
+      user: req.user._id,
+      userName: req.user.name || 'Staff',
+      userRole: req.user.role || '',
+      at: new Date(),
+    });
+    await doc.save();
+  }
+
+  // Mark matching notification read for this user
+  Notification.updateMany(
+    { type: 'announcement', entityId: String(doc._id), readBy: { $ne: req.user._id } },
+    { $addToSet: { readBy: req.user._id } }
+  ).catch(() => {});
+
+  res.json({ message: 'Announcement acknowledged', announcementId: doc._id, isAcknowledged: true });
+});
+
+// ── DELETE /api/announcements/:id ─────────────────────────────────────
+const deleteAnnouncement = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can delete announcements.');
+  }
+
+  const doc = await Announcement.findById(req.params.id);
+  if (!doc) {
+    res.status(404);
+    throw new Error('Announcement not found.');
+  }
+
+  await doc.deleteOne();
+  Notification.deleteMany({ type: 'announcement', entityId: String(req.params.id) }).catch(() => {});
+
+  res.json({ message: 'Announcement deleted.' });
+});
+
+module.exports = {
+  getStaffOptions,
+  getPortalAnnouncements,
+  getPendingEnforcement,
+  createAnnouncement,
+  updateAnnouncement,
+  acknowledgeAnnouncement,
+  deleteAnnouncement,
+};

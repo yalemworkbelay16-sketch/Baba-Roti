@@ -11,6 +11,20 @@ router.use(protect);
 function canUserViewNotification(n, user, settings) {
   const role = user?.role || '';
   const userId = String(user?._id || '');
+
+  if (n.type === 'announcement') {
+    if (role === 'dev' || role === 'admin') return true;
+    if (n.createdBy && String(n.createdBy) === userId) return true;
+    const targetList = Array.isArray(n.targetUserIds) ? n.targetUserIds : [];
+    if (targetList.length > 0) {
+      return targetList.some((id) => String(id) === userId);
+    }
+    if (n.targetUserId) {
+      return String(n.targetUserId) === userId;
+    }
+    return true;
+  }
+
   if (role === 'dev' || role === 'admin') return true;
 
   if (Array.isArray(n.allowedRoles) && n.allowedRoles.length > 0) {

@@ -1528,6 +1528,7 @@ const TYPE_ICONS = {
   pos: '🧾',
   system: '⚙️',
   low_stock: '⚠️',
+  announcement: '📢',
 };
 
 const NotificationBell = () => {
@@ -1540,6 +1541,19 @@ const NotificationBell = () => {
 
   const isAllowedForRole = useCallback((n) => {
     const role = user?.role;
+    if (n.type === 'announcement') {
+      if (!role || role === 'dev' || role === 'admin') return true;
+      const uid = String(user?._id || '');
+      if (String(n.createdBy || '') === uid) return true;
+      const targetList = Array.isArray(n.targetUserIds) ? n.targetUserIds : [];
+      if (targetList.length > 0) {
+        return targetList.some((id) => String(id) === uid);
+      }
+      if (n.targetUserId) {
+        return String(n.targetUserId) === uid;
+      }
+      return true;
+    }
     if (!role || role === 'dev' || role === 'admin') return true;
     if (Array.isArray(n.allowedRoles) && n.allowedRoles.length > 0 && !n.allowedRoles.includes(role)) {
       return false;
@@ -1559,7 +1573,7 @@ const NotificationBell = () => {
       case 'system': return hasRole('admin', 'manager', 'supervisor', 'dev');
       default: return true;
     }
-  }, [user?.role, canSeeNav, hasRole, hasCapability]);
+  }, [user?._id, user?.role, canSeeNav, hasRole, hasCapability]);
 
   const resolveNotificationTarget = useCallback((n) => {
     const rawLink = n?.link || '';

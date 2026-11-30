@@ -47,6 +47,7 @@ import SyncAltRoundedIcon from '@mui/icons-material/SyncAltRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import CircleRoundedIcon from '@mui/icons-material/CircleRounded';
 import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import CampaignRoundedIcon from '@mui/icons-material/CampaignRounded';
 
 const resolveSidebarTheme = (sidebarThemeId, isDark) => {
   const chosen = SIDEBAR_THEMES[sidebarThemeId] || SIDEBAR_THEMES.blueblack;
@@ -677,6 +678,31 @@ const Sidebar = ({
               />
             </div>
           )}
+
+          {/* 1.5 Information Portal */}
+          <div
+            onMouseEnter={(e) =>
+              openFlyout(
+                {
+                  title: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal',
+                  icon: CampaignRoundedIcon,
+                  items: [{ to: '/information-portal', label: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal', icon: CampaignRoundedIcon }],
+                },
+                e
+              )
+            }
+            onMouseLeave={scheduleCloseFlyout}
+          >
+            <MenuLink
+              to="/information-portal"
+              label={isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal'}
+              subtitle={isAmharic ? 'ዕለታዊ ማስታወቂያዎች' : 'Daily notices & alerts'}
+              icon={CampaignRoundedIcon}
+              iconGradient="linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)"
+              collapsed={collapsed}
+              onClick={onClose}
+            />
+          </div>
 
           {/* 2. Subsystem (POS, Captain Order, Cash Sales) */}
           {canSeeNav('subsystem') && (

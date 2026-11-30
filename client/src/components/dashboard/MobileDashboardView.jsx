@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import BabaRotiLogo from '../ui/BabaRotiLogo';
 import SalesAnalyticsSection from './SalesAnalyticsSection';
+import DashboardPortalSection from '../announcements/DashboardPortalSection';
 
 // ── Material UI Icons ────────────────────────────────────────────────
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
@@ -226,6 +227,9 @@ export default function MobileDashboardView({ data, user }) {
             </a>
           </div>
         </div>
+
+        {/* ── 0.5 INFORMATION PORTAL (DAILY ANNOUNCEMENTS) ── */}
+        <DashboardPortalSection compact={true} />
 
         {/* ── 1. MAIN HERO CARD: TODAY'S SALES ── */}
         <div className="relative rounded-3xl bg-white border border-slate-100 p-4 shadow-[0_8px_25px_rgba(0,0,0,0.04)] overflow-hidden">
