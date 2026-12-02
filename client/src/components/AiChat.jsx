@@ -155,7 +155,7 @@ const DEFAULT_FALLBACK_SUGGESTIONS = [
 ];
 
 // ── INITIAL GREETING ──────────────────────────────────────────────
-const GREETING = `Hi! I'm **MEGA** — your Baba Roti  CaféAI Resource Assistant 🌟
+const GREETING = `Hi! I'm **Novatrix** — your Baba Roti  CaféAI Resource Assistant 🌟
 
 I have live access to your entire stock system right now. Ask me anything like:
 • "How many staff meals were used today and who ordered what food?"
@@ -464,7 +464,7 @@ export default function AiChat() {
           onClick={handleOpen}
           className="fixed bottom-[76px] right-3 lg:bottom-6 lg:right-6 z-30 flex items-center gap-1.5 lg:gap-2.5 rounded-full lg:rounded-2xl shadow-lg lg:shadow-2xl px-3 py-2 lg:px-4 lg:py-3 text-white font-bold text-xs lg:text-sm transition-all hover:scale-105 active:scale-95 border border-white/20"
           style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 60%, #1a56db 100%)' }}
-          title="Open MEGA Assistant"
+          title="Open Novatrix Assistant"
         >
           <div className="relative">
             <Bot size={16} className="lg:w-[18px] lg:h-[18px]" />
@@ -474,8 +474,8 @@ export default function AiChat() {
               </span>
             )}
           </div>
-          <span className="lg:hidden">MEGA</span>
-          <span className="hidden lg:inline">Ask MEGA</span>
+          <span className="lg:hidden">Novatrix</span>
+          <span className="hidden lg:inline">Ask Novatrix</span>
           {analyzed && (
             <span className="hidden lg:inline text-xs font-normal opacity-80">
               · Score {analyzed.score}/100
@@ -508,7 +508,7 @@ export default function AiChat() {
                 <Bot size={16} className="text-white" />
               </div>
               <div>
-                <p className="text-sm font-black text-white leading-tight">MEGA</p>
+                <p className="text-sm font-black text-white leading-tight">Novatrix</p>
                 <p className="text-[10px] text-purple-200 leading-tight">Baba Roti Smart Assistant</p>
               </div>
               {analyzed && (
@@ -692,7 +692,7 @@ export default function AiChat() {
                 </div>
 
                 <div className="flex items-center justify-between text-[10px] text-ink-300 mt-1.5 px-1">
-                  <span>MEGA · Google Gemini</span>
+                  <span>Novatrix · Google Gemini</span>
                   <span className="flex items-center gap-1 text-[9px] text-violet-500 font-medium">
                     🎙️ Voice Input & Readout active
                   </span>

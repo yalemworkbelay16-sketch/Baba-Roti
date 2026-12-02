@@ -89,7 +89,7 @@ const DashboardLayout = () => {
             <footer className="w-full max-w-[1600px] mx-auto mt-10 pt-5 border-t border-slate-200/80 dark:border-[#1b2f5e] hidden lg:flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 pb-2">
               <p>© 2026 Baba Roti Café Management System · All rights reserved.</p>
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span>Developed By <strong className="text-ink-800 dark:text-slate-200 font-semibold">Mega Tech Teams</strong></span>
+                <span>Developed By <strong className="text-ink-800 dark:text-slate-200 font-semibold">Novatrix Tech Teams</strong></span>
               </div>
             </footer>
           </main>

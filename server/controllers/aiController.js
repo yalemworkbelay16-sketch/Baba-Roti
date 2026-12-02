@@ -83,23 +83,23 @@ const sanitizeGeminiHistory = (history) => {
 const getFriendlyError = (err) => {
   const msg = err?.message || '';
   if (msg.includes('429') || msg.includes('quota') || msg.includes('Too Many Requests') || msg.includes('Resource has been exhausted')) {
-    return '⏳ MEGA is temporarily busy due to usage limits. Please try again in a few moments.';
+    return '⏳ Novatrix is temporarily busy due to usage limits. Please try again in a few moments.';
   }
   if (msg.includes('404') || msg.includes('not found')) {
     return '⏳ The AI model is being updated. Please try again in a moment.';
   }
   if (msg.includes('401') || msg.includes('403') || msg.includes('API key')) {
-    return '🔑 MEGA API key is invalid or expired. Please check GEMINI_API_KEY in server configuration.';
+    return '🔑 Novatrix API key is invalid or expired. Please check GEMINI_API_KEY in server configuration.';
   }
   if (msg.includes('503') || msg.includes('500') || msg.includes('504') || msg.includes('unavailable') || msg.includes('overloaded') || msg.includes('fetch failed')) {
     return '🔄 The AI service had a temporary network hiccup. Please ask your question again.';
   }
-  return '❌ MEGA could not process your request right now. Please try again shortly.';
+  return '❌ Novatrix could not process your request right now. Please try again shortly.';
 };
 
 // ── System prompt template ────────────────────────────────────────
 const buildSystemPrompt = (systemContext, userRole) => `
-You are MEGA — Baba Roti  CaféAI Resource Assistant — an intelligent stock management assistant embedded inside the Baba Roti  CaféHotel Stock Management System in Addis Ababa, Ethiopia.
+You are Novatrix — Baba Roti  CaféAI Resource Assistant — an intelligent stock management assistant embedded inside the Baba Roti  CaféHotel Stock Management System in Addis Ababa, Ethiopia.
 
 Your job is to help hotel staff understand their stock, identify problems, suggest actions, and answer questions about inventory, purchases, suppliers, consumption, and staff.
 

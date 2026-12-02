@@ -1003,7 +1003,7 @@ export default function Login() {
           {/* right panel footer */}
           <footer className="login-footer">
             <div className="login-footer__top">
-              <span>Developed By <span className="login-footer__name">Mega Tech Teams</span></span>
+              <span>Developed By <span className="login-footer__name">Novatrix Tech Teams</span></span>
             </div>
             <div className="login-footer__bottom">
               <a

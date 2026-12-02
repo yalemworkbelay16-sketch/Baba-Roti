@@ -10,7 +10,7 @@ export const translations = {
       name: 'Baba Roti Café',
       title: 'Restaurant & Stock Management',
       subtitle: 'Smart Inventory & POS System',
-      developedBy: 'Developed By Mega Tech Teams',
+      developedBy: 'Developed By Novatrix Tech Teams',
       allRightsReserved: 'All rights reserved.',
     },
     common: {
@@ -367,7 +367,7 @@ export const translations = {
       name: 'ባባ ሮቲ ካፌ',
       title: 'የሬስቶራንት እና የዕቃ ቁጥጥር አስተዳደር ስርዓት',
       subtitle: 'ዘመናዊ የሽያጭ እና የስቶክ ቁጥጥር ሲስተም',
-      developedBy: 'በሜጋ ቴክ ቲም የተገነባ (Mega Tech Teams)',
+      developedBy: 'በኖቫትሪክስ ቴክ ቲም የተገነባ (Novatrix Tech Teams)',
       allRightsReserved: 'መብቱ በህግ የተጠበቀ ነው።',
     },
     common: {

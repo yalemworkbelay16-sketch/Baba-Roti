@@ -1083,7 +1083,7 @@ function generateGuidePrintHtml() {
     <div>
       <h1 class="main-title">Baba Roti Cafe & Restaurant</h1>
       <h2 class="sub-title">Complete User Manual & System Guide / የተጠቃሚዎች መመሪያ መጽሐፍ</h2>
-      <p class="tagline">Official Operating Documentation, Workflows & Flowcharts · Powered by MEGA Technology</p>
+      <p class="tagline">Official Operating Documentation, Workflows & Flowcharts · Powered by Novatrix Technology</p>
     </div>
     <div class="meta-box">
       <div><strong>Date:</strong> ${currentDate}</div>
@@ -1115,7 +1115,7 @@ function generateGuidePrintHtml() {
 
   <div class="manual-footer">
     <div>Baba Roti Cafe & Restaurant Management System · All Rights Reserved</div>
-    <div>Technical Development & Engineering: MEGA Technology</div>
+    <div>Technical Development & Engineering: Novatrix Technology</div>
   </div>
 </body>
 </html>`;
@@ -1125,7 +1125,7 @@ function generateGuideMarkdown() {
   const currentDate = new Date().toISOString().split('T')[0];
   let md = `# Baba Roti Cafe & Restaurant - Complete System User Manual & Operating Guide
 **የባባ ሮቲ ካፌና ሬስቶራንት የተሟላ የአሰራርና የተጠቃሚዎች መመሪያ መጽሐፍ**  
-*System Version: 2.4.0 Live | Date: ${currentDate} | Powered by MEGA Technology*
+*System Version: 2.4.0 Live | Date: ${currentDate} | Powered by Novatrix Technology*
 
 ---
 
@@ -1185,7 +1185,7 @@ function generateGuideMarkdown() {
 
   md += `
 ---
-*Baba Roti Stock & POS System · Technical Support & Development: MEGA Technology*
+*Baba Roti Stock & POS System · Technical Support & Development: Novatrix Technology*
 `;
   return md;
 }
@@ -1462,8 +1462,8 @@ const HelpModal = ({ onClose }) => {
                       <p className="text-xs font-bold text-amber-900 mb-1">{isAmharic ? 'ተጨማሪ እርዳታ ይፈልጋሉ?' : 'Need more help?'}</p>
                       <p className="text-xs text-amber-700 leading-relaxed">
                         {isAmharic
-                          ? 'እባክዎ የስርዓቱን አስተዳዳሪ ወይም የMEGA Technology የቴክኒክ ድጋፍ ቡድንን ያነጋግሩ።'
-                          : 'Contact your system administrator or reach MEGA Technology support for assistance.'}
+                          ? 'እባክዎ የስርዓቱን አስተዳዳሪ ወይም የNovatrix Technology የቴክኒክ ድጋፍ ቡድንን ያነጋግሩ።'
+                          : 'Contact your system administrator or reach Novatrix Technology support for assistance.'}
                       </p>
                     </div>
                   </div>
@@ -1475,7 +1475,7 @@ const HelpModal = ({ onClose }) => {
 
         {/* Modal Footer */}
         <div className="flex items-center justify-between border-t border-ink-100 bg-ink-50/40 px-6 py-3">
-          <p className="text-[10px] text-ink-400">Baba Roti Cafe · Hotel & Restaurant System · Powered by MEGA Technology</p>
+          <p className="text-[10px] text-ink-400">Baba Roti Cafe · Hotel & Restaurant System · Powered by Novatrix Technology</p>
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownloadMarkdown}
