@@ -571,6 +571,38 @@ const updateSettings = asyncHandler(async (req, res) => {
     }
   }
 
+  // Weekly Monday Morning Portal Digest Settings (Admin & Dev only)
+  if (
+    req.body.weeklyDigestEnabled !== undefined ||
+    req.body.weeklyDigestTime !== undefined ||
+    req.body.weeklyDigestIncludeRecipes !== undefined ||
+    req.body.weeklyDigestIncludeStock !== undefined ||
+    req.body.weeklyDigestIncludePerformers !== undefined
+  ) {
+    if (req.user?.role !== 'dev' && req.user?.role !== 'admin') {
+      res.status(403);
+      throw new Error('Access denied: Weekly digest settings can only be managed by Administrator or System Developer.');
+    }
+    if (req.body.weeklyDigestEnabled !== undefined) {
+      settings.weeklyDigestEnabled = Boolean(req.body.weeklyDigestEnabled);
+    }
+    if (req.body.weeklyDigestTime !== undefined) {
+      const timeStr = String(req.body.weeklyDigestTime).trim();
+      if (/^\d{1,2}:\d{2}$/.test(timeStr)) {
+        settings.weeklyDigestTime = timeStr.padStart(5, '0');
+      }
+    }
+    if (req.body.weeklyDigestIncludeRecipes !== undefined) {
+      settings.weeklyDigestIncludeRecipes = Boolean(req.body.weeklyDigestIncludeRecipes);
+    }
+    if (req.body.weeklyDigestIncludeStock !== undefined) {
+      settings.weeklyDigestIncludeStock = Boolean(req.body.weeklyDigestIncludeStock);
+    }
+    if (req.body.weeklyDigestIncludePerformers !== undefined) {
+      settings.weeklyDigestIncludePerformers = Boolean(req.body.weeklyDigestIncludePerformers);
+    }
+  }
+
   // Telegram Process Notifications & Security Settings (Restricted to Administrator & System Developer only)
   if (req.body.telegramNotificationSettings !== undefined && typeof req.body.telegramNotificationSettings === 'object') {
     if (req.user?.role !== 'dev' && req.user?.role !== 'admin') {

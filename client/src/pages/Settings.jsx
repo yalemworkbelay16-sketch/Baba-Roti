@@ -444,6 +444,15 @@ export default function Settings() {
   const [tgReportPreview, setTgReportPreview] = useState(null);
   const [tgReportLoading, setTgReportLoading] = useState(false);
 
+  // Weekly Monday Morning Portal Digest state
+  const [weeklyDigestEnabled, setWeeklyDigestEnabled] = useState(true);
+  const [weeklyDigestTime, setWeeklyDigestTime] = useState('08:00');
+  const [weeklyDigestIncludeRecipes, setWeeklyDigestIncludeRecipes] = useState(true);
+  const [weeklyDigestIncludeStock, setWeeklyDigestIncludeStock] = useState(true);
+  const [weeklyDigestIncludePerformers, setWeeklyDigestIncludePerformers] = useState(true);
+  const [weeklyDigestPosting, setWeeklyDigestPosting] = useState(false);
+  const [weeklyDigestMsg, setWeeklyDigestMsg] = useState('');
+
   // Operational processes monitored by Telegram bot
   const OPERATIONAL_PROCESSES = [
     { key: 'salesImport', icon: '📥', label: 'Imported Sales Orders', desc: 'Batch sales imported from POS / Excel' },
@@ -602,6 +611,11 @@ export default function Settings() {
                 ...res.data.telegramNotificationSettings,
               }));
             }
+            if (res.data.weeklyDigestEnabled !== undefined) setWeeklyDigestEnabled(res.data.weeklyDigestEnabled !== false);
+            if (res.data.weeklyDigestTime) setWeeklyDigestTime(res.data.weeklyDigestTime);
+            if (res.data.weeklyDigestIncludeRecipes !== undefined) setWeeklyDigestIncludeRecipes(res.data.weeklyDigestIncludeRecipes !== false);
+            if (res.data.weeklyDigestIncludeStock !== undefined) setWeeklyDigestIncludeStock(res.data.weeklyDigestIncludeStock !== false);
+            if (res.data.weeklyDigestIncludePerformers !== undefined) setWeeklyDigestIncludePerformers(res.data.weeklyDigestIncludePerformers !== false);
           }
         })
         .catch((err) => console.error('Failed to load settings', err))
@@ -742,6 +756,40 @@ export default function Settings() {
       loadTgReportPreview();
     } catch (err) {
       setTgError(err.response?.data?.message || 'Failed to update schedule.');
+    }
+  };
+
+  const handleSaveWeeklyDigest = async (overrides = {}) => {
+    const payload = {
+      weeklyDigestEnabled: overrides.weeklyDigestEnabled ?? weeklyDigestEnabled,
+      weeklyDigestTime: overrides.weeklyDigestTime ?? weeklyDigestTime,
+      weeklyDigestIncludeRecipes: overrides.weeklyDigestIncludeRecipes ?? weeklyDigestIncludeRecipes,
+      weeklyDigestIncludeStock: overrides.weeklyDigestIncludeStock ?? weeklyDigestIncludeStock,
+      weeklyDigestIncludePerformers: overrides.weeklyDigestIncludePerformers ?? weeklyDigestIncludePerformers,
+    };
+    try {
+      await api.put('/settings', payload);
+      setWeeklyDigestMsg(`✅ Weekly Monday Morning Portal Digest saved (Every Monday at ${payload.weeklyDigestTime} Addis Ababa).`);
+      setTimeout(() => setWeeklyDigestMsg(''), 4000);
+    } catch (err) {
+      setWeeklyDigestMsg(err.response?.data?.message || 'Failed to save weekly digest settings.');
+    }
+  };
+
+  const handlePostWeeklyDigestTest = async () => {
+    setWeeklyDigestPosting(true);
+    setWeeklyDigestMsg('');
+    try {
+      const res = await api.post('/announcements/weekly-digest');
+      if (res.data?.posted) {
+        setWeeklyDigestMsg('✅ Test Weekly Digest posted to Information Portal!');
+      } else {
+        setWeeklyDigestMsg('ℹ️ Digest skipped.');
+      }
+    } catch (err) {
+      setWeeklyDigestMsg(err.response?.data?.message || 'Failed to post test digest.');
+    } finally {
+      setWeeklyDigestPosting(false);
     }
   };
 
@@ -3757,6 +3805,121 @@ export default function Settings() {
                   dangerouslySetInnerHTML={{ __html: tgReportPreview.previewText }}
                 />
               </div>
+            )}
+          </div>
+
+          {/* ── Automated Weekly Monday Morning Portal Digest ── */}
+          <div className="mt-6 pt-5 border-t border-ink-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h4 className="font-bold text-sm text-ink-900 flex items-center gap-2">
+                  <span>📊 Weekly Monday Morning Portal Digest</span>
+                  <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                    Auto-Post Every Monday
+                  </span>
+                </h4>
+                <p className="text-[11px] text-ink-500 mt-0.5">
+                  Automatically posts an attractive Information Portal digest every Monday morning with Has Recipe / No Recipe, Stock Levels &amp; Out of Stock, and Top System Performers.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={weeklyDigestPosting}
+                onClick={handlePostWeeklyDigestTest}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-indigo-600 hover:from-emerald-500 hover:to-indigo-500 text-white px-3.5 py-2 text-xs font-extrabold shadow-sm transition disabled:opacity-50 cursor-pointer"
+              >
+                <Send size={13} />
+                <span>{weeklyDigestPosting ? 'Posting Test…' : 'Post Weekly Digest Test Now'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-ink-50/70 p-4 rounded-2xl border border-ink-200 text-xs">
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1">Monday Morning Auto-Post</label>
+                <div className="flex items-center gap-2 mt-1">
+                  <input
+                    type="checkbox"
+                    id="weeklyDigestEnabled"
+                    checked={weeklyDigestEnabled}
+                    onChange={(e) => {
+                      const val = e.target.checked;
+                      setWeeklyDigestEnabled(val);
+                      handleSaveWeeklyDigest({ weeklyDigestEnabled: val });
+                    }}
+                    className="h-4 w-4 accent-emerald-600 cursor-pointer"
+                  />
+                  <label htmlFor="weeklyDigestEnabled" className="font-medium text-ink-800 cursor-pointer">
+                    {weeklyDigestEnabled ? 'Enabled (Every Monday)' : 'Disabled'}
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1">Monday Time (Addis Ababa)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="time"
+                    value={weeklyDigestTime}
+                    onChange={(e) => setWeeklyDigestTime(e.target.value)}
+                    className="border border-ink-200 rounded-lg px-2.5 py-1.5 text-xs bg-white font-mono outline-none focus:border-emerald-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveWeeklyDigest()}
+                    className="rounded-lg bg-ink-900 hover:bg-black px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-ink-700 mb-1.5">Included Sections</label>
+                <div className="space-y-1">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={weeklyDigestIncludeRecipes}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setWeeklyDigestIncludeRecipes(val);
+                        handleSaveWeeklyDigest({ weeklyDigestIncludeRecipes: val });
+                      }}
+                      className="h-3.5 w-3.5 accent-emerald-600"
+                    />
+                    <span>Has Recipe / No Recipe</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={weeklyDigestIncludeStock}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setWeeklyDigestIncludeStock(val);
+                        handleSaveWeeklyDigest({ weeklyDigestIncludeStock: val });
+                      }}
+                      className="h-3.5 w-3.5 accent-emerald-600"
+                    />
+                    <span>Stock Levels &amp; Out of Stock</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={weeklyDigestIncludePerformers}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setWeeklyDigestIncludePerformers(val);
+                        handleSaveWeeklyDigest({ weeklyDigestIncludePerformers: val });
+                      }}
+                      className="h-3.5 w-3.5 accent-emerald-600"
+                    />
+                    <span>Top System Performers</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            {weeklyDigestMsg && (
+              <p className="mt-2 text-xs font-bold text-emerald-700">{weeklyDigestMsg}</p>
             )}
           </div>
         </Card>

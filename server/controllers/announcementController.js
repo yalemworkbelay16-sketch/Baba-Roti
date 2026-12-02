@@ -877,6 +877,21 @@ const updateActivityReminderSettings = asyncHandler(async (req, res) => {
   });
 });
 
+// ── POST /api/announcements/weekly-digest ─────────────────────────────
+const postWeeklyDigestNow = asyncHandler(async (req, res) => {
+  if (!isAdminOrDev(req.user)) {
+    res.status(403);
+    throw new Error('Only System Admin or System Developer can post weekly digest.');
+  }
+  const { checkAndPostWeeklyDigest } = require('../utils/weeklyDigestPoster');
+  const result = await checkAndPostWeeklyDigest({ force: true, triggeredBy: req.user });
+  res.status(201).json({
+    posted: !result.skipped,
+    announcement: result.announcement ? formatForUser(result.announcement, req.user._id) : null,
+    stats: result.stats || null,
+  });
+});
+
 module.exports = {
   getStaffOptions,
   getChatStaffDirectory,
@@ -893,4 +908,5 @@ module.exports = {
   getInactiveStaffStatus,
   postActivityReminderNow,
   updateActivityReminderSettings,
+  postWeeklyDigestNow,
 };

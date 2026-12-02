@@ -385,7 +385,7 @@ export default function InformationPortal() {
   // Stats
   const stats = useMemo(() => {
     const active = announcements.filter((a) => a.isActive !== false);
-    const isSpecial = (c) => c === 'appreciation' || c === 'question' || c === 'activity_reminder';
+    const isSpecial = (c) => c === 'appreciation' || c === 'question' || c === 'activity_reminder' || c === 'weekly_digest';
     const urgent = active.filter((a) => a.priority === 'urgent' && !isSpecial(a.category)).length;
     const medium = active.filter((a) => a.priority === 'medium' && !isSpecial(a.category)).length;
     const normal = active.filter((a) => a.priority === 'normal' && !isSpecial(a.category)).length;
@@ -408,10 +408,12 @@ export default function InformationPortal() {
           if (a.category !== 'question') return false;
         } else if (priorityFilter === 'activity_reminder') {
           if (a.category !== 'activity_reminder') return false;
+        } else if (priorityFilter === 'weekly_digest') {
+          if (a.category !== 'weekly_digest') return false;
         } else if (priorityFilter === 'mentioned') {
           if (!a.isMentioned && !a.isTargeted && !a.isHonoree) return false;
         } else if (priorityFilter !== 'all') {
-          if (a.category === 'appreciation' || a.category === 'question' || a.category === 'activity_reminder' || a.priority !== priorityFilter) {
+          if (a.category === 'appreciation' || a.category === 'question' || a.category === 'activity_reminder' || a.category === 'weekly_digest' || a.priority !== priorityFilter) {
             return false;
           }
         }
@@ -758,8 +760,8 @@ export default function InformationPortal() {
                 type="button"
                 onClick={handleToggleAutoActivity}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${activityStatus?.enabled !== false
-                    ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
-                    : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                  ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                  : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300'
                   }`}
               >
                 <CheckCircle2 size={13} />
@@ -1311,6 +1313,7 @@ export default function InformationPortal() {
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { key: 'all', label: 'All Active' },
+            { key: 'weekly_digest', label: '📊 Weekly Digest' },
             { key: 'activity_reminder', label: '📡 Activity Reminders' },
             { key: 'appreciation', label: '🏆 Appreciations' },
             { key: 'question', label: '❓ Questions' },

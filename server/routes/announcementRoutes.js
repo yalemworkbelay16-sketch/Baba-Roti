@@ -17,6 +17,7 @@ const {
   getInactiveStaffStatus,
   postActivityReminderNow,
   updateActivityReminderSettings,
+  postWeeklyDigestNow,
 } = require('../controllers/announcementController');
 
 router.use(protect);
@@ -28,6 +29,7 @@ router.get('/pending-enforcement', getPendingEnforcement);
 router.get('/inactive-users', getInactiveStaffStatus);
 router.post('/activity-reminder', postActivityReminderNow);
 router.put('/activity-reminder/settings', updateActivityReminderSettings);
+router.post('/weekly-digest', postWeeklyDigestNow);
 router.post('/', createAnnouncement);
 router.put('/:id', updateAnnouncement);
 router.post('/:id/reply', addAnnouncementReply);

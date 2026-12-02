@@ -287,6 +287,20 @@ if (!process.env.VERCEL) {
     };
     setTimeout(runActivityReminderCheck, 15 * 1000);
     setInterval(runActivityReminderCheck, 60 * 60 * 1000);
+
+    // ── Automated Weekly Monday Morning Portal Digest ─────────────
+    // Checks every 60 seconds; posts automatically every Monday morning
+    // at Setting.weeklyDigestTime (default 08:00 Addis Ababa).
+    const runWeeklyDigestCheck = async () => {
+      try {
+        const { checkAndPostWeeklyDigest } = require('./utils/weeklyDigestPoster');
+        await checkAndPostWeeklyDigest({ force: false });
+      } catch (err) {
+        console.warn('[WEEKLY-DIGEST] Scheduler error:', err.message);
+      }
+    };
+    setTimeout(runWeeklyDigestCheck, 20 * 1000);
+    setInterval(runWeeklyDigestCheck, 60 * 1000);
   });
 }
 

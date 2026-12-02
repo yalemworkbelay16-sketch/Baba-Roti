@@ -69,8 +69,23 @@ const announcementSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['notice', 'appreciation', 'question', 'activity_reminder'],
+      enum: ['notice', 'appreciation', 'question', 'activity_reminder', 'weekly_digest'],
       default: 'notice',
+    },
+    weeklyDigestSnapshot: {
+      totalProducts: { type: Number, default: 0 },
+      hasRecipeCount: { type: Number, default: 0 },
+      noRecipeCount: { type: Number, default: 0 },
+      noRecipeItems: [{ name: String, code: String, category: String }],
+      totalMaterials: { type: Number, default: 0 },
+      outOfStockCount: { type: Number, default: 0 },
+      lowStockCount: { type: Number, default: 0 },
+      outOfStockItems: [{ name: String, unit: String, station: String }],
+      lowStockItems: [{ name: String, currentStock: Number, reorderLevel: Number, unit: String }],
+      topPerformers: [{ userId: mongoose.Schema.Types.ObjectId, name: String, role: String, actionsCount: Number }],
+      includeRecipes: { type: Boolean, default: true },
+      includeStock: { type: Boolean, default: true },
+      includePerformers: { type: Boolean, default: true },
     },
     inactiveSnapshot: [
       {

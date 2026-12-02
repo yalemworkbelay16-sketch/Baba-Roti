@@ -263,6 +263,32 @@ const settingSchema = new mongoose.Schema(
       default: '',
     },
 
+    // ── Automated Weekly Monday Morning Portal Digest ───────────────
+    weeklyDigestEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    weeklyDigestTime: {
+      type: String,
+      default: '08:00',
+    },
+    weeklyDigestIncludeRecipes: {
+      type: Boolean,
+      default: true,
+    },
+    weeklyDigestIncludeStock: {
+      type: Boolean,
+      default: true,
+    },
+    weeklyDigestIncludePerformers: {
+      type: Boolean,
+      default: true,
+    },
+    lastWeeklyDigestDate: {
+      type: String,
+      default: '',
+    },
+
     // ── Custom Registered Roles (Admin / System Developer Only) ─
     customRoles: {
       type: [

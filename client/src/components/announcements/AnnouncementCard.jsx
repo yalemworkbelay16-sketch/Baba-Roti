@@ -3,13 +3,12 @@ import {
   Megaphone, AlertOctagon, AlertTriangle, CheckCircle2, Users, UserCheck,
   AtSign, Pin, ShieldAlert, Clock, Check, Pencil, Trash2, Power, ChevronDown, ChevronUp,
   MessageSquare, Send, CornerDownRight, X, Paperclip, Loader2, ThumbsUp, Forward, Search,
-  Award, Star, Printer, HelpCircle, Activity,
+  Award, Star, Printer, HelpCircle, Activity, BarChart3,
 } from 'lucide-react';
 import api from '../../api/axios';
 import { getLocalDateKey, shiftDateKey } from '../../utils/dateTime';
 import PortalMediaGallery from './PortalMediaGallery';
 import A4CertificateModal from './A4CertificateModal';
-
 export const PRIORITY_CONFIG = {
   urgent: {
     key: 'urgent',
@@ -121,7 +120,6 @@ export const QUESTION_MOODS = {
       'border-2 border-violet-500 bg-gradient-to-br from-violet-50 to-fuchsia-50 dark:from-violet-950/60 dark:to-fuchsia-950/60 text-violet-900 dark:text-violet-100 shadow-md ring-2 ring-violet-400/30',
   },
 };
-
 export function formatAnnouncementTimestamp(dateStr) {
   if (!dateStr) return 'Today';
   const d = new Date(dateStr);
@@ -134,7 +132,6 @@ export function formatAnnouncementTimestamp(dateStr) {
   if (itemKey === yesterdayKey) return `Yesterday · ${timePart}`;
   return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${timePart}`;
 }
-
 export function renderMessageWithMentions(message, mentions = []) {
   const text = String(message || '');
   const names = (mentions || [])
@@ -171,7 +168,6 @@ export function renderMessageWithMentions(message, mentions = []) {
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
-
 export default function AnnouncementCard({
   announcement,
   currentUserId,
@@ -219,37 +215,46 @@ export default function AnnouncementCard({
   const isAppreciation = announcement?.category === 'appreciation';
   const isQuestion = announcement?.category === 'question';
   const isActivityReminder = announcement?.category === 'activity_reminder';
+  const isWeeklyDigest = announcement?.category === 'weekly_digest';
   const qMood = QUESTION_MOODS[announcement?.questionMood] || QUESTION_MOODS.curious;
   const cfg = PRIORITY_CONFIG[announcement?.priority] || PRIORITY_CONFIG.normal;
-  const PriorityIcon = isAppreciation ? Award : isQuestion ? HelpCircle : isActivityReminder ? Activity : cfg.icon;
+  const PriorityIcon = isAppreciation ? Award : isQuestion ? HelpCircle : isActivityReminder ? Activity : isWeeklyDigest ? BarChart3 : cfg.icon;
   const cardThemeCls = isAppreciation
     ? 'border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-yellow-50/75 to-emerald-50/55 dark:from-[#261a05] dark:via-[#12162e] dark:to-[#061c17] shadow-[0_8px_28px_-6px_rgba(245,158,11,0.38)]'
     : isQuestion
       ? qMood.cardCls
       : isActivityReminder
         ? 'border-2 border-cyan-400 bg-gradient-to-br from-cyan-50 via-sky-50/80 to-indigo-50/70 dark:from-[#062030] dark:via-[#0b1838] dark:to-[#131336] shadow-[0_8px_28px_-6px_rgba(6,182,212,0.32)]'
-        : cfg.cardCls;
+        : isWeeklyDigest
+          ? 'border-2 border-emerald-400 bg-gradient-to-br from-emerald-50 via-teal-50/70 to-indigo-50/70 dark:from-[#062218] dark:via-[#081a32] dark:to-[#121338] shadow-[0_8px_28px_-6px_rgba(16,185,129,0.30)]'
+          : cfg.cardCls;
   const accentBarCls = isAppreciation
     ? 'bg-gradient-to-b from-amber-400 via-yellow-500 to-emerald-500'
     : isQuestion
       ? qMood.accentBarCls
       : isActivityReminder
         ? 'bg-gradient-to-b from-cyan-400 via-sky-500 to-indigo-500'
-        : cfg.accentBarCls;
+        : isWeeklyDigest
+          ? 'bg-gradient-to-b from-emerald-400 via-teal-500 to-indigo-500'
+          : cfg.accentBarCls;
   const iconBgCls = isAppreciation
     ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-sm'
     : isQuestion
       ? qMood.iconBgCls
       : isActivityReminder
         ? 'bg-gradient-to-br from-cyan-500 to-indigo-600 text-white shadow-sm'
-        : cfg.iconBgCls;
+        : isWeeklyDigest
+          ? 'bg-gradient-to-br from-emerald-500 to-indigo-600 text-white shadow-sm'
+          : cfg.iconBgCls;
   const titleCls = isAppreciation
     ? 'text-amber-950 dark:text-amber-100'
     : isQuestion
       ? qMood.titleCls
       : isActivityReminder
         ? 'text-cyan-950 dark:text-cyan-100'
-        : cfg.titleCls;
+        : isWeeklyDigest
+          ? 'text-emerald-950 dark:text-emerald-100'
+          : cfg.titleCls;
 
   const uid = String(currentUserId || '');
   const isAuthor = Boolean(
@@ -520,6 +525,11 @@ export default function AnnouncementCard({
                       <Activity size={11} />
                       Activity &amp; Login Reminder
                     </span>
+                  ) : isWeeklyDigest ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white shadow-2xs">
+                      <BarChart3 size={11} />
+                      Weekly Monday Digest
+                    </span>
                   ) : (
                     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${cfg.badgeCls}`}>
                       <span className={`h-1.5 w-1.5 rounded-full bg-white/90 ${announcement.priority === 'urgent' ? 'animate-ping' : ''}`} />
@@ -706,8 +716,8 @@ export default function AnnouncementCard({
                   <span
                     key={item.user || idx}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${item.neverLoggedIn
-                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200'
-                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
+                      ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/60 dark:text-rose-200'
+                      : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200'
                       }`}
                   >
                     <span>{item.neverLoggedIn ? '🔒' : '⏳'}</span>
@@ -721,6 +731,120 @@ export default function AnnouncementCard({
               </div>
             </div>
           )}
+
+          {/* Weekly Monday Digest Visual Dashboard */}
+          {isWeeklyDigest && announcement.weeklyDigestSnapshot && !compact && (() => {
+            const snap = announcement.weeklyDigestSnapshot;
+            return (
+              <div className="rounded-2xl border border-emerald-300/80 dark:border-emerald-500/40 bg-white/80 dark:bg-[#08152b]/80 p-3.5 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {snap.includeRecipes !== false && (
+                    <>
+                      <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-950/40 p-2.5">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          ✅ Has Recipe
+                        </p>
+                        <p className="mt-1 text-xl font-black text-emerald-900 dark:text-emerald-100">
+                          {snap.hasRecipeCount || 0}
+                          <span className="text-[11px] font-semibold opacity-70"> / {snap.totalProducts || 0}</span>
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-950/40 p-2.5">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                          ⚠️ No Recipe
+                        </p>
+                        <p className="mt-1 text-xl font-black text-amber-900 dark:text-amber-100">
+                          {snap.noRecipeCount || 0}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                  {snap.includeStock !== false && (
+                    <>
+                      <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-950/40 p-2.5">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                          🚨 Out of Stock
+                        </p>
+                        <p className="mt-1 text-xl font-black text-rose-900 dark:text-rose-100">
+                          {snap.outOfStockCount || 0}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50/80 dark:bg-orange-950/40 p-2.5">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-orange-700 dark:text-orange-300">
+                          🟡 Low Stock
+                        </p>
+                        <p className="mt-1 text-xl font-black text-orange-900 dark:text-orange-100">
+                          {snap.lowStockCount || 0}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {snap.includeRecipes !== false && (snap.noRecipeItems || []).length > 0 && (
+                  <div className="rounded-xl border border-amber-200/80 dark:border-amber-500/30 bg-amber-50/50 dark:bg-amber-950/25 p-2.5">
+                    <p className="text-[11px] font-extrabold text-amber-800 dark:text-amber-200 mb-1.5">
+                      🍽️ Menu Items Missing Recipe ({snap.noRecipeCount}):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {snap.noRecipeItems.slice(0, 10).map((it, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center rounded-lg border border-amber-300/80 bg-white dark:bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200"
+                        >
+                          {it.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {snap.includeStock !== false && (snap.outOfStockItems || []).length > 0 && (
+                  <div className="rounded-xl border border-rose-200/80 dark:border-rose-500/30 bg-rose-50/50 dark:bg-rose-950/25 p-2.5">
+                    <p className="text-[11px] font-extrabold text-rose-800 dark:text-rose-200 mb-1.5">
+                      🚨 Out of Stock Materials ({snap.outOfStockCount}):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {snap.outOfStockItems.slice(0, 10).map((it, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center rounded-lg border border-rose-300/80 bg-white dark:bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-rose-900 dark:text-rose-200"
+                        >
+                          {it.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {snap.includePerformers !== false && (snap.topPerformers || []).length > 0 && (
+                  <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-500/30 bg-gradient-to-r from-indigo-50/70 to-amber-50/60 dark:from-indigo-950/40 dark:to-amber-950/20 p-2.5">
+                    <p className="text-[11px] font-extrabold text-indigo-900 dark:text-indigo-200 mb-1.5">
+                      🏆 Top System Performers (Last 7 Days):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {snap.topPerformers.map((p, idx) => {
+                        const medals = ['🥇', '🥈', '🥉', '⭐', '⭐'];
+                        return (
+                          <span
+                            key={p.userId || idx}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/40 bg-white dark:bg-black/30 px-2.5 py-1 text-[11px] font-bold text-indigo-950 dark:text-indigo-100 shadow-2xs"
+                          >
+                            <span>{medals[idx] || '⭐'}</span>
+                            <span>{p.name}</span>
+                            {p.role && <span className="opacity-65 text-[10px]">({p.role})</span>}
+                            <span className="rounded-md bg-indigo-100 dark:bg-indigo-900/60 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700 dark:text-indigo-200">
+                              {p.actionsCount} actions
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Question Resolution Status Banner */}
           {isQuestion && announcement.questionStatus && announcement.questionStatus !== 'open' && (
