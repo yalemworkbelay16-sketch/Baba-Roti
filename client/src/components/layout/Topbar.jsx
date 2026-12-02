@@ -1815,7 +1815,7 @@ const Topbar = ({ onMenuClick, onToggleCollapse, title }) => {
 
   return (
     <>
-      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+      {helpOpen && hasRole('admin') && <HelpModal onClose={() => setHelpOpen(false)} />}
 
       <header
         className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-[#1b2f5e] px-3 py-2.5 backdrop-blur-md shadow-[0_1px_3px_rgba(15,23,42,0.04)] sm:px-7 sm:py-3 transition-colors"
@@ -2001,14 +2001,16 @@ const Topbar = ({ onMenuClick, onToggleCollapse, title }) => {
                       Role Privileges
                     </button>
                   )}
-                  {/* Help & Documentation */}
-                  <button
-                    onClick={() => { setMenuOpen(false); setHelpOpen(true); }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 transition"
-                  >
-                    <HelpCircle size={15} className="text-blue-500" />
-                    {t('topbar.help')}
-                  </button>
+                  {/* Help & Documentation (Admin & Dev only) */}
+                  {hasRole('admin') && (
+                    <button
+                      onClick={() => { setMenuOpen(false); setHelpOpen(true); }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 transition"
+                    >
+                      <HelpCircle size={15} className="text-blue-500" />
+                      {t('topbar.help')}
+                    </button>
+                  )}
                 </div>
 
                 {/* Session timeout selector */}
