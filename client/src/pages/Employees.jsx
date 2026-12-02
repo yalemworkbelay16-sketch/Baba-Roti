@@ -17,10 +17,16 @@ import { useAuth } from '../context/AuthContext';
 import useHighlightRow from '../hooks/useHighlightRow';
 
 const DEPARTMENTS = [
-  'Bar', 'Kitchen', 'Main Store', 'Waiter', 'Dining & Service', 'Cashier & Billing',
-  'Food & Beverage', 'Finance', 'Finance & Accounting', 'Purchasing & Procurement',
-  'Front Office', 'Housekeeping', 'Security', 'Maintenance', 'Human Resources',
-  'Sales & Marketing', 'Laundry', 'Restaurant', 'Management', 'Other',
+  'Kitchen',
+  'Bar',
+  'Main Store',
+  'Food & Beverage',
+  'Waiter',
+  'Cashier & Billing',
+  'Finance',
+  'Purchasing',
+  'Maintenance',
+  'Management',
 ];
 
 const STATUS_CONFIG = {
@@ -561,11 +567,11 @@ export default function Employees() {
                 {(allStations.length > 0
                   ? allStations
                   : [
-                      { key: 'all', shortLabel: 'All Stations' },
-                      { key: 'kitchen', shortLabel: 'Kitchen Station' },
-                      { key: 'bar', shortLabel: 'Bar Station' },
-                      { key: 'main', shortLabel: 'Main Store' },
-                    ]
+                    { key: 'all', shortLabel: 'All Stations' },
+                    { key: 'kitchen', shortLabel: 'Kitchen Station' },
+                    { key: 'bar', shortLabel: 'Bar Station' },
+                    { key: 'main', shortLabel: 'Main Store' },
+                  ]
                 ).map(st => (
                   <option key={st.key} value={st.key}>{st.shortLabel || st.label}</option>
                 ))}
