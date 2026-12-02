@@ -813,18 +813,33 @@ const Products = () => {
     }, 0) ?? 0;
 
   const exportData = useMemo(() => {
-    return filteredProducts.map(p => ({
-      'Code': p.code || '—',
-      'Product Name': p.name,
-      'Department': p.parentCategory || 'FOOD',
-      'Category': p.category || 'General',
-      'Unit (UOM)': p.uom || 'Pcs',
-      'Reg. Date': p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US') : '—',
-      'Selling Price (ETB)': Number(p.sellingPrice || 0),
-      'Ingredients Count': p.ingredients?.length || 0,
-      'Has Recipe': (p.ingredients && p.ingredients.length > 0) ? 'Yes' : 'No',
-      'Active': p.isActive !== false ? 'Yes' : 'No',
-    }));
+    return filteredProducts.map(p => {
+      const ings = Array.isArray(p.ingredients) ? p.ingredients : [];
+      const recipeNames = ings
+        .map(ing => `${ing.material?.name || 'Unknown'} (${ing.quantity ?? 0} ${ing.unit || ing.material?.unit || ''})`.trim())
+        .join(', ');
+      const recipeCodes = ings
+        .map(ing => ing.material?.code || '—')
+        .join(', ');
+      const recipeBackup = ings
+        .map(ing => `${ing.material?.code || '—'} | ${ing.material?.name || 'Unknown'} | ${ing.quantity ?? 0} ${ing.unit || ing.material?.unit || ''}`.trim())
+        .join('; ');
+      return {
+        'Code': p.code || '—',
+        'Product Name': p.name,
+        'Department': p.parentCategory || 'FOOD',
+        'Category': p.category || 'General',
+        'Unit (UOM)': p.uom || 'Pcs',
+        'Reg. Date': p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US') : '—',
+        'Selling Price (ETB)': Number(p.sellingPrice || 0),
+        'Ingredients Count': ings.length,
+        'Has Recipe': ings.length > 0 ? 'Yes' : 'No',
+        'Recipe Ingredient Codes': recipeCodes || '—',
+        'Recipe Ingredient Names': recipeNames || '—',
+        'Recipe Backup (Code | Name | Qty)': recipeBackup || '—',
+        'Active': p.isActive !== false ? 'Yes' : 'No',
+      };
+    });
   }, [filteredProducts]);
 
   // Paginated slice for the table based on filtered products

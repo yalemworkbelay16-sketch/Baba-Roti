@@ -170,7 +170,7 @@ const getProducts = asyncHandler(async (req, res) => {
   }
   const [products, settings] = await Promise.all([
     Product.find(filter)
-      .populate('ingredients.material', 'name unit unitCost')
+      .populate('ingredients.material', 'name code unit unitCost')
       .sort({ createdAt: -1 })
       .lean(),
     Setting.findOne().lean(),
@@ -446,24 +446,36 @@ const permanentDeleteProduct = asyncHandler(async (req, res) => {
 // Code | Name | UOM | Child Category | Parent Category | Default Value | Default Tax | Created On | State
 const exportProductsExcel = asyncHandler(async (req, res) => {
   const products = await Product.find({ isActive: true })
-    .populate('ingredients.material', 'name unit unitCost')
+    .populate('ingredients.material', 'name code unit unitCost')
     .sort({ createdAt: 1 });
 
-  const rows = products.map((p, i) => ({
-    'Code': p.code || `P-${String(i + 1).padStart(4, '0')}`,
-    'Name': p.name,
-    'UOM': p.uom || 'Pcs',
-    'Child Category': p.category || '',
-    'Parent Category': p.parentCategory || 'FOOD',
-    'Default Value': p.sellingPrice ?? 0,
-    'Default Tax': 1,
-    'Created On': p.createdAt ? new Date(p.createdAt).toISOString() : '',
-    'State': p.isActive ? 'Active' : 'Inactive',
-  }));
+  const rows = products.map((p, i) => {
+    const ings = Array.isArray(p.ingredients) ? p.ingredients : [];
+    const recipeNames = ings
+      .map((ing) => `${ing.material?.name || 'Unknown'} (${ing.quantity ?? 0} ${ing.unit || ing.material?.unit || ''})`.trim())
+      .join(', ');
+    const recipeCodes = ings
+      .map((ing) => ing.material?.code || '—')
+      .join(', ');
+    return {
+      'Code': p.code || `P-${String(i + 1).padStart(4, '0')}`,
+      'Name': p.name,
+      'UOM': p.uom || 'Pcs',
+      'Child Category': p.category || '',
+      'Parent Category': p.parentCategory || 'FOOD',
+      'Default Value': p.sellingPrice ?? 0,
+      'Default Tax': 1,
+      'Ingredients Count': ings.length,
+      'Recipe Ingredient Codes': recipeCodes || '—',
+      'Recipe (Name & Qty)': recipeNames || '—',
+      'Created On': p.createdAt ? new Date(p.createdAt).toISOString() : '',
+      'State': p.isActive ? 'Active' : 'Inactive',
+    };
+  });
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(rows);
-  ws['!cols'] = [12, 30, 6, 18, 16, 14, 12, 22, 8].map((w) => ({ wch: w }));
+  ws['!cols'] = [12, 30, 6, 18, 16, 14, 12, 16, 28, 45, 22, 8].map((w) => ({ wch: w }));
   XLSX.utils.book_append_sheet(wb, ws, 'Products');
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
