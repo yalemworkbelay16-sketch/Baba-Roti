@@ -1109,6 +1109,17 @@ const importSales = asyncHandler(async (req, res) => {
         vNo = `${vNo}-${Date.now().toString().slice(-4)}`;
       }
 
+      const initialStatus = isManual ? 'pending' : 'checked';
+      const actorId = req.user?._id || null;
+      const actorName = req.user?.name || 'System';
+      const actorRole = req.user?.role || 'admin';
+      const initialTrail = isManual
+        ? [{ action: 'pending', by: actorId, byName: actorName, byRole: actorRole }]
+        : [
+            { action: 'pending', by: actorId, byName: actorName, byRole: actorRole },
+            { action: 'checked', by: actorId, byName: actorName, byRole: actorRole, note: 'Auto-checked on sales import' },
+          ];
+
       transaction = await StockTransaction.create({
         voucherType: resolvedVoucherType,
         voucherNo: vNo,
@@ -1121,10 +1132,11 @@ const importSales = asyncHandler(async (req, res) => {
         reference: reference || '',
         notes: notes || (isManual ? 'Manual Sales Registration' : 'Automated stock deduction from sales report'),
         date: resolvedSaleDate,
-        performedBy: req.user?._id || null,
+        performedBy: actorId,
         totalAmount,
-        status: 'pending',
-        trail: [{ action: 'pending', by: req.user?._id || null, byName: req.user?.name || 'System', byRole: req.user?.role || 'admin' }],
+        status: initialStatus,
+        ...(initialStatus === 'checked' ? { checkedBy: actorId, checkedAt: new Date() } : {}),
+        trail: initialTrail,
       });
 
       salesRecord.stockTransaction = transaction._id;
