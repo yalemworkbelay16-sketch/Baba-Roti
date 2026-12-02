@@ -9,8 +9,8 @@ import AnnouncementEnforcementModal from '../announcements/AnnouncementEnforceme
 const titles = {
   '/': 'Dashboard',
   '/information-portal': 'Information Portal',
-  '/pos': 'POS Ordering',
-  '/captain-order': 'Captain Order',
+  '/pos': 'Baba P Order',
+  '/captain-order': 'Staff Cap Order',
   '/cash-sales': 'Baba Consumption',
   '/menu': 'Digital Menu',
   '/materials': 'Raw Materials',

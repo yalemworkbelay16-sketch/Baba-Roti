@@ -78,9 +78,9 @@ export const translations = {
     nav: {
       dashboard: 'Dashboard',
       subsystems: 'Subsystem',
-      captainOrder: 'Captain Order',
+      captainOrder: 'Staff Cap Order',
       cashSales: 'Baba Consumption',
-      pos: 'POS Ordering',
+      pos: 'Baba P Order',
       digitalMenu: 'Digital Menu (QR)',
       inventory: 'Inventory & Items',
       rawMaterials: 'Raw Materials',

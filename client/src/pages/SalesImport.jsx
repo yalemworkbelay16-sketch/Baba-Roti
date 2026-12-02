@@ -4,6 +4,7 @@ import api from '../api/axios';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import { useLanguage } from '../context/LanguageContext';
+import { useAuth } from '../context/AuthContext';
 import {
   UploadCloud, CheckCircle, AlertTriangle, ArrowRight, XCircle,
   TrendingUp, Search, Download, FileSpreadsheet, Scale, X,
@@ -196,6 +197,8 @@ function parseCnetPosSheet(rawRows) {
 
 export default function SalesImport() {
   const { t, isAmharic } = useLanguage();
+  const { user } = useAuth();
+  const canManualEntry = ['admin', 'dev'].includes(user?.role);
   const [fileData, setFileData] = useState(null); // raw XLSX rows
   const [parsed, setParsed] = useState(null); // { rows, colMap } for CNET format
   const [isCnetFmt, setIsCnetFmt] = useState(false);
@@ -698,7 +701,7 @@ export default function SalesImport() {
         {/* ── 1. Upload Zone (no file yet) ── */}
         {!fileData && !result?.success && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="group cursor-pointer relative overflow-hidden rounded-2xl border-2 border-dashed border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 hover:border-blue-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center">
+            <label className={`group cursor-pointer relative overflow-hidden rounded-2xl border-2 border-dashed border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 hover:border-blue-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center ${!canManualEntry ? 'sm:col-span-2' : ''}`}>
               <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleFileUpload} />
               <div className="h-14 w-14 rounded-2xl bg-blue-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
                 <UploadCloud size={28} />
@@ -716,26 +719,28 @@ export default function SalesImport() {
               </span>
             </label>
 
-            {/* Card B — Manual Entry */}
-            <button
-              type="button"
-              onClick={openManual}
-              className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center"
-            >
-              <div className="h-14 w-14 rounded-2xl bg-emerald-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
-                <PenLine size={26} />
-              </div>
-              <p className="text-base font-extrabold text-ink-900 mb-1">{t('salesImport.enterManually')}</p>
-              <p className="text-xs text-ink-500 mb-3 leading-relaxed">
-                {isAmharic ? 'የዕቃ ኮድ፣ ስም፣ ብዛት እና ዋጋ በእጅ መዝግብ' : 'Type in article codes, names, quantities and amounts — same POS format.'}
-              </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-5 py-2 text-xs font-bold shadow group-hover:bg-emerald-700 transition">
-                <PenLine size={13} /> {isAmharic ? 'የመመዝገቢያ ቅጽ ክፈት' : 'Open Entry Form'}
-              </span>
-              <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-700 text-[10px] font-semibold px-2.5 py-0.5">
-                • {isAmharic ? 'ለማስተካከያና ሙከራ ተስማሚ' : 'Great for testing or corrections'}
-              </span>
-            </button>
+            {/* Card B — Manual Entry (Admin & Dev only) */}
+            {canManualEntry && (
+              <button
+                type="button"
+                onClick={openManual}
+                className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center"
+              >
+                <div className="h-14 w-14 rounded-2xl bg-emerald-600 flex items-center justify-center text-white mb-4 shadow-md group-hover:scale-105 transition-transform">
+                  <PenLine size={26} />
+                </div>
+                <p className="text-base font-extrabold text-ink-900 mb-1">{t('salesImport.enterManually')}</p>
+                <p className="text-xs text-ink-500 mb-3 leading-relaxed">
+                  {isAmharic ? 'የዕቃ ኮድ፣ ስም፣ ብዛት እና ዋጋ በእጅ መዝግብ' : 'Type in article codes, names, quantities and amounts — same POS format.'}
+                </p>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-5 py-2 text-xs font-bold shadow group-hover:bg-emerald-700 transition">
+                  <PenLine size={13} /> {isAmharic ? 'የመመዝገቢያ ቅጽ ክፈት' : 'Open Entry Form'}
+                </span>
+                <span className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-700 text-[10px] font-semibold px-2.5 py-0.5">
+                  • {isAmharic ? 'ለማስተካከያና ሙከራ ተስማሚ' : 'Great for testing or corrections'}
+                </span>
+              </button>
+            )}
 
             {/* Card C — Scan / Photo Image */}
             <div className="group relative overflow-hidden rounded-2xl border-2 border-dashed border-violet-200 bg-gradient-to-br from-violet-50 to-purple-50 hover:border-violet-400 hover:shadow-lg transition-all duration-200 p-8 flex flex-col items-center text-center col-span-1 sm:col-span-2">

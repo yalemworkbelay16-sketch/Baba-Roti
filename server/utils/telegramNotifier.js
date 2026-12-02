@@ -1416,7 +1416,7 @@ function notifySalesImported(record, summary, user) {
       `💰 <b>Grand Total:</b> <b>${formatBirr(grandTotal || rev)}</b>\n`;
   }
 
-  sendTelegram(
+  const msg =
     `🏨 <b>${HOTEL}</b>\n` +
     `📥 <b>NEW SALES REPORT IMPORTED</b>\n` +
     `━━━━━━━━━━━━━━━━━━━━\n` +
@@ -1431,9 +1431,38 @@ function notifySalesImported(record, summary, user) {
     `👤 <b>Imported By:</b> ${uName}\n` +
     `🕐 <b>Date & Time:</b> ${now()}\n` +
     `━━━━━━━━━━━━━━━━━━━━\n` +
-    `⚡ <i>Daily live revenue & Menu Engineering updated.</i>`,
-    { processKey: 'salesImport' }
-  );
+    `⚡ <i>Daily live revenue & Menu Engineering updated.</i>`;
+
+  // Always deliver POS Sales Import report to Admin (Hashim), Manager (Fuad), and Dev
+  if (!BOT_TOKEN || BOT_TOKEN === 'your_bot_token_here') return;
+  (async () => {
+    try {
+      const User = require('../models/User');
+      const targetIds = new Set();
+      const execUsers = await User.find({
+        isActive: { $ne: false },
+        $or: [
+          { role: { $in: ['admin', 'manager', 'dev'] } },
+          { name: /hashim|fuad/i },
+        ],
+      }).select('telegramChatId').lean();
+
+      for (const u of execUsers) {
+        const cId = cleanChatId(u.telegramChatId);
+        if (cId && !permanentlySuppressedChats.has(cId)) targetIds.add(cId);
+      }
+      for (const fallbackId of [...ENV_CHAT_IDS, ...DEFAULT_FALLBACK_CHAT_IDS]) {
+        const cId = cleanChatId(fallbackId);
+        if (cId && !permanentlySuppressedChats.has(cId)) targetIds.add(cId);
+      }
+      for (const id of targetIds) {
+        sendToOne(id, msg);
+      }
+    } catch (err) {
+      console.warn('[Telegram] Sales import dispatch error:', err.message);
+      sendTelegram(msg, { processKey: 'salesImport' });
+    }
+  })();
 }
 
 // ── Direct personal alert to the employee who ordered/received their staff meal ──
