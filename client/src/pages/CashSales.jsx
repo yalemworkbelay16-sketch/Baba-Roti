@@ -1108,30 +1108,6 @@ export default function CashSales() {
                                 <Eye size={13} />
                                 Ref
                               </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  dispatchPrint('receipt', s, {
-                                    hotelName: "Baba Roti",
-                                    taxRate: s.taxPercent || 15,
-                                    isReprint: true,
-                                  })
-                                }
-                                title="Reprint Thermal Receipt"
-                                style={{
-                                  padding: "6px 9px",
-                                  borderRadius: 8,
-                                  border: "1px solid #bfdbfe",
-                                  background: "#eff6ff",
-                                  color: "#1d4ed8",
-                                  fontWeight: 600,
-                                  fontSize: 11.5,
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Printer size={13} />
-                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1448,32 +1424,8 @@ export default function CashSales() {
               </div>
             </div>
 
-            {/* Action Buttons: REPRINT RECEIPT & CLOSE */}
+            {/* Action Buttons: CLOSE (Reprinting disabled for security) */}
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                disabled={reprintingReceipt}
-                onClick={() => handleReprintReceipt(refOrder)}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: reprintingReceipt ? "#d1d5db" : "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  fontSize: 12,
-                  cursor: reprintingReceipt ? "not-allowed" : "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  boxShadow: "0 2px 6px rgba(16,185,129,0.3)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                {reprintingReceipt ? <RefreshCw size={14} className="animate-spin" /> : <Printer size={14} />}
-                <span>{reprintingReceipt ? "Printing..." : "Reprint Receipt"}</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => setRefOrder(null)}

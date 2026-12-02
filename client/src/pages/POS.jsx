@@ -2163,68 +2163,6 @@ export default function POS() {
               </button>
             </div>
 
-            {/* Reprint actions if lastOrder exists */}
-            {lastOrder && (
-              <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    posPrint.printReceipt(lastOrder, {
-                      hotelName: "Baba Roti",
-                      taxRate: settings.taxRate,
-                    });
-                    firePrinter('receipt', lastOrder, {
-                      hotelName: "Baba Roti",
-                      taxRate: settings.taxRate,
-                      isReprint: true,
-                    });
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: "7px",
-                    background: "#eff6ff",
-                    border: "1px solid #bfdbfe",
-                    borderRadius: 8,
-                    color: "#2563eb",
-                    fontWeight: 700,
-                    fontSize: 11,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 4,
-                  }}
-                >
-                  <Printer size={12} />
-                  Receipt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    posPrint.printKOT(lastOrder, { businessName: "Baba Roti" });
-                    firePrinter('kot', lastOrder, { businessName: "Baba Roti", isReprint: true });
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: "7px",
-                    background: "#fffbeb",
-                    border: "1px solid #fde68a",
-                    borderRadius: 8,
-                    color: "#d97706",
-                    fontWeight: 700,
-                    fontSize: 11,
-                    cursor: "pointer",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 4,
-                  }}
-                >
-                  <UtensilsCrossed size={12} />
-                  KOT
-                </button>
-              </div>
-            )}
           </div>
         </aside>
 

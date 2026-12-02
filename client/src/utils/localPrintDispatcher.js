@@ -81,7 +81,24 @@ export async function checkRelayStatus() {
  * @param {boolean} [opts.fallbackBrowser=true]
  * @returns {Promise<{ ok: boolean, method: string, details?: any }>}
  */
+const dispatchedOrderKeys = new Set();
+
 export async function dispatchPrint(type, order, opts = {}) {
+  if (opts?.isReprint) {
+    return { ok: false, blocked: true, error: 'Security Policy: Reprinting is disabled.' };
+  }
+
+  const orderKey = String(order?.orderNo || order?._id || '').trim();
+  const roundKey = opts?.isAddon ? `_addon_${opts?.addonRound || '1'}` : '';
+  const dedupeKey = orderKey ? `${type}:${orderKey}${roundKey}` : null;
+  if (dedupeKey && dispatchedOrderKeys.has(dedupeKey)) {
+    return { ok: false, duplicateBlocked: true, error: 'Already printed once.' };
+  }
+  if (dedupeKey) {
+    if (dispatchedOrderKeys.size > 1000) dispatchedOrderKeys.clear();
+    dispatchedOrderKeys.add(dedupeKey);
+  }
+
   const fallbackBrowser = opts.fallbackBrowser !== false;
 
   // ── Tier 1: Try Local Loopback Bridge (Port 5000 / 9101) ─────────────────

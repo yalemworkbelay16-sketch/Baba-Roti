@@ -25,6 +25,29 @@ const AGENT_TIMEOUT_MS = 60 * 1000; // Agent considered online if heartbeat with
 const waitingPollers = []; // Long-polling client listeners
 const pendingRelayResolvers = new Map(); // jobId -> { resolve, timer }
 
+// Security Policy: Each order/round can be printed at most ONCE (no duplicate/reprint)
+const printedOrderLocks = new Set();
+function getPrintLockKey(type, order, opts = {}) {
+  const orderKey = String(order?.orderNo || order?._id || '').trim();
+  if (!orderKey) return null;
+  const roundKey = opts?.isAddon ? `_addon_${opts?.addonRound || '1'}` : '';
+  return `${type}:${orderKey}${roundKey}`;
+}
+function claimPrintLock(type, order, opts = {}) {
+  if (opts?.isReprint) {
+    return { allowed: false, reason: 'Security Policy: Reprinting is disabled once printed.' };
+  }
+  const lockKey = getPrintLockKey(type, order, opts);
+  if (lockKey && printedOrderLocks.has(lockKey)) {
+    return { allowed: false, reason: `Security Policy: ${type.toUpperCase()} for ${order?.orderNo || order?._id} was already printed.` };
+  }
+  if (lockKey) {
+    if (printedOrderLocks.size > 5000) printedOrderLocks.clear();
+    printedOrderLocks.add(lockKey);
+  }
+  return { allowed: true, lockKey };
+}
+
 function isRelayAgentOnline() {
   if (!relayAgentState.lastHeartbeat) return false;
   return Date.now() - relayAgentState.lastHeartbeat < AGENT_TIMEOUT_MS;
@@ -170,6 +193,11 @@ const printKOTEndpoint = asyncHandler(async (req, res) => {
   const { order, printerId, opts } = req.body;
   if (!order) return res.status(400).json({ message: 'Order data required' });
 
+  const lockCheck = claimPrintLock('kot', order, opts || {});
+  if (!lockCheck.allowed) {
+    return res.status(403).json({ ok: false, blocked: true, message: lockCheck.reason });
+  }
+
   // Find enabled kitchen/bar/both printers
   let query = { enabled: true, type: { $in: ['kitchen', 'bar', 'both'] } };
   if (printerId) query = { _id: printerId };
@@ -229,6 +257,11 @@ const printKOTEndpoint = asyncHandler(async (req, res) => {
 const printReceiptEndpoint = asyncHandler(async (req, res) => {
   const { order, printerId, opts } = req.body;
   if (!order) return res.status(400).json({ message: 'Order data required' });
+
+  const lockCheck = claimPrintLock('receipt', order, opts || {});
+  if (!lockCheck.allowed) {
+    return res.status(403).json({ ok: false, blocked: true, message: lockCheck.reason });
+  }
 
   let query = { enabled: true, type: { $in: ['receipt', 'both'] } };
   if (printerId) query = { _id: printerId };

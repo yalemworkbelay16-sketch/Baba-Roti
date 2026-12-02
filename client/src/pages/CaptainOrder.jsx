@@ -1506,31 +1506,6 @@ export default function CaptainOrder() {
                 </button>
               )}
 
-              {/* Print KOT */}
-              <button
-                type="button"
-                disabled={reprintingKOT}
-                onClick={() => handleReprintKOT(refOrder)}
-                style={{
-                  padding: "9px 16px",
-                  borderRadius: 10,
-                  border: "none",
-                  background: reprintingKOT ? "#d1d5db" : "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  fontSize: 12,
-                  cursor: reprintingKOT ? "not-allowed" : "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  boxShadow: "0 2px 6px rgba(217,119,6,0.3)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                {reprintingKOT ? <RefreshCw size={14} className="animate-spin" /> : <Printer size={14} />}
-                <span>{reprintingKOT ? "Printing..." : "Reprint KOT"}</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => setRefOrder(null)}
