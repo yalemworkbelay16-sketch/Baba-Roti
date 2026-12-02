@@ -813,33 +813,32 @@ const Products = () => {
     }, 0) ?? 0;
 
   const exportData = useMemo(() => {
-    return filteredProducts.map(p => {
+    const rows = [];
+    for (const p of filteredProducts) {
       const ings = Array.isArray(p.ingredients) ? p.ingredients : [];
-      const recipeNames = ings
-        .map(ing => `${ing.material?.name || 'Unknown'} (${ing.quantity ?? 0} ${ing.unit || ing.material?.unit || ''})`.trim())
-        .join(', ');
-      const recipeCodes = ings
-        .map(ing => ing.material?.code || '—')
-        .join(', ');
-      const recipeBackup = ings
-        .map(ing => `${ing.material?.code || '—'} | ${ing.material?.name || 'Unknown'} | ${ing.quantity ?? 0} ${ing.unit || ing.material?.unit || ''}`.trim())
-        .join('; ');
-      return {
-        'Code': p.code || '—',
-        'Product Name': p.name,
-        'Department': p.parentCategory || 'FOOD',
-        'Category': p.category || 'General',
-        'Unit (UOM)': p.uom || 'Pcs',
-        'Reg. Date': p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US') : '—',
-        'Selling Price (ETB)': Number(p.sellingPrice || 0),
-        'Ingredients Count': ings.length,
-        'Has Recipe': ings.length > 0 ? 'Yes' : 'No',
-        'Recipe Ingredient Codes': recipeCodes || '—',
-        'Recipe Ingredient Names': recipeNames || '—',
-        'Recipe Backup (Code | Name | Qty)': recipeBackup || '—',
-        'Active': p.isActive !== false ? 'Yes' : 'No',
-      };
-    });
+      if (ings.length > 0) {
+        for (const ing of ings) {
+          rows.push({
+            'Product Code': p.code || '',
+            'Product Name': p.name || '',
+            'Recip code': ing.material?.code || '',
+            'Ingredient Name': ing.material?.name || '',
+            'Quantity': ing.quantity ?? '',
+            'Unit': ing.unit || ing.material?.unit || '',
+          });
+        }
+      } else {
+        rows.push({
+          'Product Code': p.code || '',
+          'Product Name': p.name || '',
+          'Recip code': '',
+          'Ingredient Name': '',
+          'Quantity': '',
+          'Unit': '',
+        });
+      }
+    }
+    return rows;
   }, [filteredProducts]);
 
   // Paginated slice for the table based on filtered products
@@ -850,14 +849,12 @@ const Products = () => {
   // Reset to page 1 on search, code filter, date filter, recipe filter, or category filter
   useEffect(() => { setPage(1); }, [search, codeFilter, fromDate, toDate, recipeFilter, categoryFilter]);
   const pdfColumns = [
-    { header: 'Code', accessor: 'Code' },
+    { header: 'Product Code', accessor: 'Product Code' },
     { header: 'Product Name', accessor: 'Product Name' },
-    { header: 'Department', accessor: 'Department' },
-    { header: 'Category', accessor: 'Category' },
-    { header: 'Unit', accessor: 'Unit (UOM)', align: 'center' },
-    { header: 'Reg. Date', accessor: 'Reg. Date', align: 'center' },
-    { header: 'Selling Price (ETB)', accessor: 'Selling Price (ETB)', align: 'right' },
-    { header: 'Ingredients', accessor: 'Ingredients Count', align: 'center' },
+    { header: 'Recip code', accessor: 'Recip code' },
+    { header: 'Ingredient Name', accessor: 'Ingredient Name' },
+    { header: 'Quantity', accessor: 'Quantity', align: 'right' },
+    { header: 'Unit', accessor: 'Unit', align: 'center' },
   ];
 
   return (

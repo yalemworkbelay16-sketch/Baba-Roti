@@ -712,10 +712,10 @@ const importProductsExcel = asyncHandler(async (req, res) => {
 // GET /api/products/export/recipe-template
 // Downloads an Excel workbook pre-filled with all active products and their current recipes.
 // Users edit this file and re-upload it to bulk-set ingredients.
-// Format per row: Product Code | Product Name | Ingredient Name | Quantity | Unit
+// Format per row: Product Code | Product Name | Recip code | Ingredient Name | Quantity | Unit
 const exportRecipeTemplate = asyncHandler(async (req, res) => {
   const products = await Product.find({ isActive: true })
-    .populate('ingredients.material', 'name unit')
+    .populate('ingredients.material', 'name code unit')
     .sort({ name: 1 });
 
   const rows = [];
@@ -726,9 +726,10 @@ const exportRecipeTemplate = asyncHandler(async (req, res) => {
         rows.push({
           'Product Code': p.code || '',
           'Product Name': p.name,
+          'Recip code': ing.material?.code || '',
           'Ingredient Name': ing.material?.name || '',
           'Quantity': ing.quantity,
-          'Unit': ing.material?.unit || '',
+          'Unit': ing.unit || ing.material?.unit || '',
         });
       }
     } else {
@@ -736,6 +737,7 @@ const exportRecipeTemplate = asyncHandler(async (req, res) => {
       rows.push({
         'Product Code': p.code || '',
         'Product Name': p.name,
+        'Recip code': '',
         'Ingredient Name': '',
         'Quantity': '',
         'Unit': '',
@@ -747,7 +749,7 @@ const exportRecipeTemplate = asyncHandler(async (req, res) => {
   const ws = XLSX.utils.json_to_sheet(rows);
 
   // Column widths
-  ws['!cols'] = [14, 28, 26, 10, 10].map((w) => ({ wch: w }));
+  ws['!cols'] = [14, 28, 16, 26, 10, 10].map((w) => ({ wch: w }));
 
   // Add a bright-yellow Instructions sheet so users know the format
   const instructions = [
@@ -805,9 +807,12 @@ const importRecipesExcel = asyncHandler(async (req, res) => {
   const send = (data) => res.write(`data: ${JSON.stringify(data)}\n\n`);
   send({ type: 'start', total });
 
-  // Pre-load all active raw materials once (name → ObjectId map, case-insensitive)
-  const allMaterials = await RawMaterial.find({ isActive: { $ne: false } }).select('name unit').lean();
+  // Pre-load all active raw materials once (code & name → ObjectId map, case-insensitive)
+  const allMaterials = await RawMaterial.find({ isActive: { $ne: false } }).select('name code unit').lean();
   const materialMap = new Map(allMaterials.map((m) => [m.name.trim().toLowerCase(), m]));
+  const materialByCodeMap = new Map(
+    allMaterials.filter((m) => m.code).map((m) => [String(m.code).trim().toLowerCase(), m])
+  );
 
   // Group rows by product identifier (code takes precedence over name)
   // Map: productKey → { code, name, ingredientRows[] }
@@ -849,24 +854,27 @@ const importRecipesExcel = asyncHandler(async (req, res) => {
       // Build ingredient array from all rows for this product
       const ingredients = [];
       for (const row of groupRows) {
+        const ingCode = String(row['Recip code'] || row['Recipe Code'] || row['Ingredient Code'] || row['Material Code'] || '').trim();
         const ingName = String(row['Ingredient Name'] || '').trim();
-        if (!ingName) continue; // blank ingredient = skip row (not an error)
+        if (!ingCode && !ingName) continue; // blank ingredient = skip row (not an error)
 
         const qty = parseFloat(row['Quantity']);
         if (!qty || qty <= 0) {
-          errors.push(`Row for "${product.name}" — ingredient "${ingName}": invalid quantity "${row['Quantity']}"`);
+          errors.push(`Row for "${product.name}" — ingredient "${ingCode || ingName}": invalid quantity "${row['Quantity']}"`);
           continue;
         }
 
-        const mat = materialMap.get(ingName.toLowerCase());
+        const mat = (ingCode && materialByCodeMap.get(ingCode.toLowerCase())) || (ingName && materialMap.get(ingName.toLowerCase()));
         if (!mat) {
-          errors.push(`Row for "${product.name}" — raw material "${ingName}" not found in system`);
+          errors.push(`Row for "${product.name}" — raw material "${ingCode || ingName}" not found in system`);
           continue;
         }
+
+        const rowUnit = String(row['Unit'] || '').trim() || mat.unit || '';
 
         // Avoid duplicate ingredients for the same material in the same product
         if (!ingredients.find((i) => i.material.toString() === mat._id.toString())) {
-          ingredients.push({ material: mat._id, quantity: qty });
+          ingredients.push({ material: mat._id, quantity: qty, ...(rowUnit ? { unit: rowUnit } : {}) });
         }
       }
 
