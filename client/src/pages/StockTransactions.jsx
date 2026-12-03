@@ -143,6 +143,10 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const [transactions, setTransactions] = useState([]);
   const [quickVoucherFilter, setQuickVoucherFilter] = useState('all');
+  const [quickSupOpen, setQuickSupOpen] = useState(false);
+  const [quickSupForm, setQuickSupForm] = useState({ name: '', phone: '', contactPerson: '' });
+  const [quickSupSaving, setQuickSupSaving] = useState(false);
+  const [quickSupErr, setQuickSupErr] = useState('');
   const [stationFilter, setStationFilter] = useState('all');
   const [selected, setSelected] = useState(new Set());
   const [materials, setMaterials] = useState([]);
@@ -887,7 +891,20 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               </div>
               {activeV.needsSupplier && (
                 <div className="col-span-2">
-                  <label className="mb-1 block text-xs font-semibold text-ink-500">Supplier *</label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-ink-500">Supplier *</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickSupErr('');
+                        setQuickSupOpen(o => !o);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-blue-700 transition cursor-pointer"
+                    >
+                      <Plus size={11} />
+                      <span>{quickSupOpen ? 'Close' : 'New Supplier'}</span>
+                    </button>
+                  </div>
                   <SearchableSelect
                     required
                     placeholder="Search and select supplier…"
@@ -899,6 +916,75 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                     value={form.supplier}
                     onChange={val => setForm(f => ({ ...f, supplier: val }))}
                   />
+                  {quickSupOpen && (
+                    <div className="mt-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
+                      <p className="text-[11px] font-bold text-blue-900">Quick Register New Supplier</p>
+                      {quickSupErr && (
+                        <p className="text-[11px] font-semibold text-red-600">{quickSupErr}</p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={quickSupForm.name}
+                          onChange={e => setQuickSupForm(f => ({ ...f, name: e.target.value }))}
+                          placeholder="Supplier Name *"
+                          className="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="text"
+                          value={quickSupForm.phone}
+                          onChange={e => setQuickSupForm(f => ({ ...f, phone: e.target.value }))}
+                          placeholder="Phone (optional)"
+                          className="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                        />
+                        <input
+                          type="text"
+                          value={quickSupForm.contactPerson}
+                          onChange={e => setQuickSupForm(f => ({ ...f, contactPerson: e.target.value }))}
+                          placeholder="Contact person (optional)"
+                          className="rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-blue-500"
+                        />
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { setQuickSupOpen(false); setQuickSupErr(''); }}
+                          className="rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-600 hover:bg-ink-50 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          disabled={quickSupSaving}
+                          onClick={async () => {
+                            const name = quickSupForm.name.trim();
+                            if (!name) { setQuickSupErr('Supplier name is required.'); return; }
+                            setQuickSupSaving(true);
+                            setQuickSupErr('');
+                            try {
+                              const res = await api.post('/suppliers', {
+                                name,
+                                phone: quickSupForm.phone.trim(),
+                                contactPerson: quickSupForm.contactPerson.trim(),
+                              });
+                              const created = res.data;
+                              setSuppliers(prev => [created, ...prev]);
+                              setForm(f => ({ ...f, supplier: created._id }));
+                              setQuickSupForm({ name: '', phone: '', contactPerson: '' });
+                              setQuickSupOpen(false);
+                            } catch (err) {
+                              setQuickSupErr(err.response?.data?.message || 'Failed to register supplier.');
+                            } finally {
+                              setQuickSupSaving(false);
+                            }
+                          }}
+                          className="rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1 text-[11px] font-bold text-white shadow-2xs disabled:opacity-50 cursor-pointer"
+                        >
+                          {quickSupSaving ? 'Saving…' : 'Save & Select'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
               {!activeV.needsSupplier && (
@@ -1102,3 +1188,4 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     </div>
   );
 }
+                                                                          

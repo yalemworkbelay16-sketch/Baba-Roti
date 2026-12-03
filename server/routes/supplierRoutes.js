@@ -10,7 +10,7 @@ const {
   restoreSupplier,
   permanentDeleteSupplier,
 } = require('../controllers/supplierController');
-const { protect, authorize } = require('../middleware/authMiddleware');
+const { protect, authorize, authorizePermission } = require('../middleware/authMiddleware');
 
 router.use(protect);
 router.delete('/bulk',          authorize('admin', 'manager'), bulkDeleteSuppliers);
@@ -18,7 +18,7 @@ router.post('/:id/restore',     authorize('admin', 'manager'), restoreSupplier);
 router.delete('/:id/permanent', authorize('admin'), permanentDeleteSupplier);
 router.get('/', getSuppliers);
 router.get('/:id', getSupplierById);
-router.post('/', authorize('admin', 'manager'), createSupplier);
+router.post('/', authorizePermission('recordGoods'), createSupplier);
 router.put('/:id', authorize('admin', 'manager'), updateSupplier);
 router.delete('/:id', authorize('admin'), deleteSupplier);
 
