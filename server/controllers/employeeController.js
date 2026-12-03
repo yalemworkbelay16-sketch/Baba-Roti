@@ -41,7 +41,7 @@ const getDepartments = asyncHandler(async (req, res) => {
 });
 // ── POST /api/employees ───────────────────────────────────────────────
 const createEmployee = asyncHandler(async (req, res) => {
-  const { firstName, lastName, department, assignedStation, position, phone, email, hireDate, status, notes, employeeId, photoUrl, allowedProducts, dailyMealLimit, mealLimits, mealsDisabled } = req.body;
+  const { firstName, lastName, department, assignedStation, position, phone, email, hireDate, status, notes, employeeId, photoUrl, allowedProducts, allowedConsumptionCategories, dailyMealLimit, mealLimits, mealsDisabled } = req.body;
 
   if (!firstName || !lastName) {
     res.status(400); throw new Error('First name and last name are required.');
@@ -71,6 +71,7 @@ const createEmployee = asyncHandler(async (req, res) => {
     photoUrl: photoUrl || '',
     mealsDisabled: isMealsDisabled,
     allowedProducts: isMealsDisabled ? [] : (Array.isArray(allowedProducts) ? allowedProducts : []),
+    allowedConsumptionCategories: Array.isArray(allowedConsumptionCategories) ? allowedConsumptionCategories : [],
     dailyMealLimit: Number(dailyMealLimit) || 1,
     mealLimits: isMealsDisabled ? [] : (Array.isArray(mealLimits) ? mealLimits : []),
     createdBy: req.user?._id || null,
@@ -106,7 +107,7 @@ const updateEmployee = asyncHandler(async (req, res) => {
   const emp = await Employee.findById(req.params.id);
   if (!emp || emp.deletedAt) { res.status(404); throw new Error('Employee not found'); }
 
-  const fields = ['firstName', 'lastName', 'department', 'assignedStation', 'position', 'phone', 'email', 'hireDate', 'status', 'notes', 'employeeId', 'photoUrl', 'allowedProducts', 'dailyMealLimit', 'mealLimits', 'mealsDisabled'];
+  const fields = ['firstName', 'lastName', 'department', 'assignedStation', 'position', 'phone', 'email', 'hireDate', 'status', 'notes', 'employeeId', 'photoUrl', 'allowedProducts', 'allowedConsumptionCategories', 'dailyMealLimit', 'mealLimits', 'mealsDisabled'];
   fields.forEach(f => {
     if (req.body[f] !== undefined) {
       emp[f] = f === 'hireDate' ? (req.body[f] ? new Date(req.body[f]) : null) : req.body[f];
@@ -133,7 +134,7 @@ const updateEmployee = asyncHandler(async (req, res) => {
   await emp.save();
 
   // Sync allowed meal quota and daily limits to matching User record if one exists by email or name
-  if (req.body.allowedProducts !== undefined || req.body.dailyMealLimit !== undefined || req.body.mealLimits !== undefined || req.body.mealsDisabled !== undefined) {
+  if (req.body.allowedProducts !== undefined || req.body.allowedConsumptionCategories !== undefined || req.body.dailyMealLimit !== undefined || req.body.mealLimits !== undefined || req.body.mealsDisabled !== undefined) {
     try {
       const User = require('../models/User');
       const userMatch = await User.findOne({
@@ -145,6 +146,7 @@ const updateEmployee = asyncHandler(async (req, res) => {
       if (userMatch) {
         if (req.body.mealsDisabled !== undefined) userMatch.mealsDisabled = Boolean(emp.mealsDisabled);
         if (req.body.allowedProducts !== undefined || emp.mealsDisabled) userMatch.allowedProducts = emp.allowedProducts;
+        if (req.body.allowedConsumptionCategories !== undefined) userMatch.allowedConsumptionCategories = emp.allowedConsumptionCategories;
         if (req.body.dailyMealLimit !== undefined) userMatch.dailyMealLimit = emp.dailyMealLimit;
         if (req.body.mealLimits !== undefined || emp.mealsDisabled) userMatch.mealLimits = emp.mealLimits;
         await userMatch.save();

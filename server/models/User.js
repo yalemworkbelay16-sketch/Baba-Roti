@@ -28,6 +28,7 @@ const userSchema = new mongoose.Schema(
     // Allowed staff meal / consumption items and daily limits
     mealsDisabled: { type: Boolean, default: false },
     allowedProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
+    allowedConsumptionCategories: { type: [String], default: [] },
     dailyMealLimit: { type: Number, default: 1, min: 1 },
     mealLimits: [
       {

@@ -102,6 +102,7 @@ export default function Consumption() {
   const [selectedProductIdsForQuota, setSelectedProductIdsForQuota] = useState(new Set());
   const [quotaMealsDisabled, setQuotaMealsDisabled] = useState(false);
   const [quotaDailyMealLimit, setQuotaDailyMealLimit] = useState(1);
+  const [selectedCategoriesForQuota, setSelectedCategoriesForQuota] = useState(new Set());
   const [productDailyLimits, setProductDailyLimits] = useState({});
   const [quotaSearchQuery, setQuotaSearchQuery] = useState('');
   const [quotaCategoryFilter, setQuotaCategoryFilter] = useState('');
@@ -204,6 +205,15 @@ export default function Consumption() {
       allowedProducts: user?.allowedProducts || [],
     };
   }, [user, employees, isPrivileged]);
+
+  const allowedFormCategories = useMemo(() => {
+    if (isPrivileged) return CATEGORIES;
+    const extraCats = new Set([
+      ...(Array.isArray(user?.allowedConsumptionCategories) ? user.allowedConsumptionCategories : []),
+      ...(Array.isArray(currentUserEmployee?.allowedConsumptionCategories) ? currentUserEmployee.allowedConsumptionCategories : []),
+    ]);
+    return CATEGORIES.filter(c => c.key === 'staff_meal' || extraCats.has(c.key));
+  }, [isPrivileged, user, currentUserEmployee]);
 
   const activeDateKey = useMemo(() => {
     if (dateMode === 'all') return '';
@@ -683,6 +693,7 @@ export default function Consumption() {
     const empId = targetEmp?._id || '';
     setSelectedEmpForQuotaId(empId);
     setSelectedProductIdsForQuota(new Set((targetEmp?.allowedProducts || []).map(p => typeof p === 'object' && p !== null ? p._id : p)));
+    setSelectedCategoriesForQuota(new Set(Array.isArray(targetEmp?.allowedConsumptionCategories) ? targetEmp.allowedConsumptionCategories : []));
     setQuotaMealsDisabled(Boolean(targetEmp?.mealsDisabled));
     setQuotaDailyMealLimit(Number(targetEmp?.dailyMealLimit) || 1);
     const limits = {};
@@ -741,6 +752,7 @@ export default function Consumption() {
       const res = await api.put(`/employees/${selectedEmpForQuotaId}`, {
         mealsDisabled: quotaMealsDisabled,
         allowedProducts: quotaMealsDisabled ? [] : Array.from(selectedProductIdsForQuota),
+        allowedConsumptionCategories: Array.from(selectedCategoriesForQuota),
         dailyMealLimit: Math.max(1, Number(quotaDailyMealLimit) || 1),
         mealLimits: quotaMealsDisabled
           ? []
@@ -1516,7 +1528,7 @@ export default function Consumption() {
             <div>
               <label className="block text-xs font-semibold text-ink-700 mb-2">Category *</label>
               <div className="flex flex-wrap gap-1.5">
-                {CATEGORIES.map(cat => {
+                {allowedFormCategories.map(cat => {
                   const Icon = cat.icon;
                   const isActive = form.category === cat.key;
                   return (
@@ -2078,6 +2090,7 @@ export default function Consumption() {
                 setSelectedEmpForQuotaId(empId);
                 const emp = employees.find(x => x._id === empId);
                 setSelectedProductIdsForQuota(new Set((emp?.allowedProducts || []).map(p => typeof p === 'object' && p !== null ? p._id : p)));
+                setSelectedCategoriesForQuota(new Set(Array.isArray(emp?.allowedConsumptionCategories) ? emp.allowedConsumptionCategories : []));
                 setQuotaMealsDisabled(Boolean(emp?.mealsDisabled));
                 setQuotaDailyMealLimit(Number(emp?.dailyMealLimit) || 1);
                 const limits = {};
@@ -2134,6 +2147,64 @@ export default function Consumption() {
                   <span className="text-[10px] text-slate-400 font-medium">max/day</span>
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Special Consumption Categories Access (Guest Entertainment, Owner, etc.) */}
+          <div className="rounded-xl bg-purple-50/70 border border-purple-200 p-3 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-purple-950">
+                  Special Consumption Categories (Guest Entertainment, Owner, etc.)
+                </p>
+                <p className="text-[11px] text-purple-700">
+                  Off by default for staff (Admin &amp; Dev always allowed). Enable specific categories below only for authorized staff.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoriesForQuota(new Set(CATEGORIES.filter(c => c.key !== 'staff_meal').map(c => c.key)))}
+                  className="rounded-lg bg-purple-600 hover:bg-purple-700 text-white px-2.5 py-1 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Allow All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoriesForQuota(new Set())}
+                  className="rounded-lg bg-white border border-purple-200 text-purple-700 hover:bg-purple-100 px-2.5 py-1 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Staff Meal Only
+                </button>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.filter(c => c.key !== 'staff_meal').map(cat => {
+                const Icon = cat.icon;
+                const isAllowed = selectedCategoriesForQuota.has(cat.key);
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategoriesForQuota(prev => {
+                        const next = new Set(prev);
+                        if (next.has(cat.key)) next.delete(cat.key);
+                        else next.add(cat.key);
+                        return next;
+                      });
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition cursor-pointer ${isAllowed
+                        ? `${cat.activeCls} text-white border-transparent shadow-2xs`
+                        : 'bg-white border-purple-200 text-ink-600 hover:border-purple-400'
+                      }`}
+                  >
+                    <Icon size={12} />
+                    <span>{cat.label}</span>
+                    <span>{isAllowed ? '✓' : '🔒'}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -216,6 +216,27 @@ const createConsumption = asyncHandler(async (req, res) => {
   }
   if (!items.length) { res.status(400); throw new Error('At least one product is required'); }
 
+  // Security Gate: Non-staff-meal categories (guest_entertainment, owner_management, training_events, complimentary, other)
+  // are enabled by default ONLY for admin and dev. Other staff must be explicitly allowed.
+  if (category !== 'staff_meal' && !['admin', 'dev'].includes(req.user?.role)) {
+    let allowedCats = Array.isArray(req.user?.allowedConsumptionCategories) ? req.user.allowedConsumptionCategories : [];
+    if (!allowedCats.includes(category)) {
+      const empQuery = [];
+      if (req.user?.email) empQuery.push({ email: req.user.email.toLowerCase(), deletedAt: null });
+      if (req.user?.employeeId) empQuery.push({ employeeId: req.user.employeeId, deletedAt: null });
+      if (empQuery.length > 0) {
+        const empRec = await Employee.findOne({ $or: empQuery }).select('allowedConsumptionCategories').lean();
+        if (Array.isArray(empRec?.allowedConsumptionCategories)) {
+          allowedCats = empRec.allowedConsumptionCategories;
+        }
+      }
+    }
+    if (!allowedCats.includes(category)) {
+      res.status(403);
+      throw new Error(`Access denied: "${category}" is disabled for your account. Only Staff Meal is permitted unless granted by Admin or Developer.`);
+    }
+  }
+
   // Resolve products + compute costs
   let totalRecipeCost = 0;
   const resolvedItems = [];

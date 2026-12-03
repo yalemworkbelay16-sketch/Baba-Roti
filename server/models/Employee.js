@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-
 const DEPARTMENTS = [
   'Bar',
   'Kitchen',
@@ -22,7 +21,6 @@ const DEPARTMENTS = [
   'Management',
   'Other',
 ];
-
 const employeeSchema = new mongoose.Schema(
   {
     employeeId: { type: String, trim: true, default: '' },   // e.g. EMP-001
@@ -46,6 +44,7 @@ const employeeSchema = new mongoose.Schema(
     // Allowed staff meal / consumption items and daily limits
     mealsDisabled: { type: Boolean, default: false }, // True = explicitly restricted from ALL staff meals
     allowedProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
+    allowedConsumptionCategories: { type: [String], default: [] },
     dailyMealLimit: { type: Number, default: 1, min: 1 }, // Max meals/portions allowed per day
     mealLimits: [
       {
@@ -67,12 +66,10 @@ const employeeSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
 // Virtual: full name
 employeeSchema.virtual('name').get(function () {
   return `${this.firstName} ${this.lastName}`;
 });
-
 employeeSchema.set('toJSON', { virtuals: true });
 employeeSchema.set('toObject', { virtuals: true });
 
