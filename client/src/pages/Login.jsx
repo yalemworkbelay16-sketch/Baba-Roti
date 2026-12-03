@@ -771,8 +771,22 @@ export default function Login() {
             <h1 className="login-hero__heading">
               Hello<br />
               Baba Roti Café!&nbsp;
-              <span className="login-hero__wave" role="img" aria-label="waving hand">👋</span>
+              <span className="login-hero__wave" role="img" aria-label="food and drinks">🍽️</span>
             </h1>
+            <div className="flex flex-wrap items-center gap-2 mt-3 mb-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white shadow-xs">
+                🍔 Fresh Food
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white shadow-xs">
+                🧃 Fresh Juice
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white shadow-xs">
+                🍰 Cakes &amp; Pastry
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white shadow-xs">
+                ☕ Café &amp; Drinks
+              </span>
+            </div>
             <p className="login-hero__desc">
               Run every store and kitchen from one desk. Receive goods, cost recipes,
               approve vouchers and balance the stock ledger without the paperwork.
