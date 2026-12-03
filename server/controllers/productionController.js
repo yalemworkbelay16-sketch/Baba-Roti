@@ -17,8 +17,22 @@ const generateBatchNo = async () => {
 };
 const generateRecipeCode = async (station = 'kitchen') => {
   const prefix = station === 'bar' ? 'BPRC' : 'KPRC';
-  const count = await ProductionRecipe.countDocuments({ station });
-  return `${prefix}-${String(count + 1).padStart(4, '0')}`;
+  const existing = await ProductionRecipe.find({ station }).select('code').lean();
+  let maxNum = 0;
+  const used = new Set();
+  for (const r of existing) {
+    const c = String(r.code || '').trim().toUpperCase();
+    if (c) used.add(c);
+    const m = c.match(new RegExp(`^${prefix}-?(\\d+)$`, 'i'));
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  }
+  let next = maxNum + 1;
+  let candidate = `${prefix}-${String(next).padStart(4, '0')}`;
+  while (used.has(candidate.toUpperCase())) {
+    next += 1;
+    candidate = `${prefix}-${String(next).padStart(4, '0')}`;
+  }
+  return candidate;
 };
 // ── GET /api/production/recipes ──────────────────────────────────────
 const getProductionRecipes = asyncHandler(async (req, res) => {
@@ -177,6 +191,7 @@ const updateProductionRecipe = asyncHandler(async (req, res) => {
   }
   const {
     name,
+    code,
     station,
     targetMaterial,
     yieldQuantity,
@@ -187,6 +202,23 @@ const updateProductionRecipe = asyncHandler(async (req, res) => {
   } = req.body;
 
   const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (code !== undefined) {
+    const trimmedCode = String(code || '').trim();
+    if (!trimmedCode) {
+      res.status(400);
+      throw new Error('Formula code is required');
+    }
+    const dupCode = await ProductionRecipe.findOne({
+      _id: { $ne: recipe._id },
+      isActive: true,
+      code: { $regex: `^${escapeRegex(trimmedCode)}$`, $options: 'i' },
+    }).lean();
+    if (dupCode) {
+      res.status(400);
+      throw new Error(`Production code "${trimmedCode}" is already used by "${dupCode.name}". Duplicate code is not allowed.`);
+    }
+    recipe.code = trimmedCode;
+  }
   if (name !== undefined) {
     const trimmedName = String(name || '').trim();
     if (!trimmedName) {

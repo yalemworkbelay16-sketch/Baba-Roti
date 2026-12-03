@@ -356,6 +356,18 @@ export default function Production() {
     return `RM-${String(next).padStart(4, '0')}`;
   }, [rawMaterials]);
 
+  const getNextRecipeCode = useCallback((station = 'kitchen') => {
+    const prefix = station === 'bar' ? 'BPRC' : 'KPRC';
+    const nums = recipes
+      .map(r => {
+        const match = String(r.code || '').match(new RegExp(`^${prefix}-?(\\d+)$`, 'i'));
+        return match ? parseInt(match[1], 10) : 0;
+      })
+      .filter(n => n > 0);
+    const next = nums.length > 0 ? Math.max(...nums) + 1 : 1;
+    return `${prefix}-${String(next).padStart(4, '0')}`;
+  }, [recipes]);
+
   const recipeConflicts = useMemo(() => buildConflictMap(recipes), [recipes]);
   const liveRecipeConflicts = useMemo(
     () => (recipeModalOpen ? findLiveConflicts(recipes, { name: recipeForm.name, code: recipeForm.code, excludeId: editingRecipeId }) : null),
@@ -396,7 +408,7 @@ export default function Production() {
       setEditingRecipeId(null);
       setRecipeForm({
         name: '',
-        code: '',
+        code: getNextRecipeCode(stationFilter === 'bar' ? 'bar' : 'kitchen'),
         station: stationFilter === 'bar' ? 'bar' : 'kitchen',
         targetMaterial: '',
         isCreatingNewMaterial: false,
@@ -436,6 +448,18 @@ export default function Production() {
     if (dupFormula) {
       setModalAndPageError(`A production formula named "${trimRecipeName}" already exists (${dupFormula.code}). Duplicate name is not allowed.`);
       return;
+    }
+
+    const trimRecipeCode = String(recipeForm.code || '').trim();
+    if (trimRecipeCode) {
+      const dupRecipeCode = recipes.find(r => {
+        if (editingRecipeId && String(r._id) === String(editingRecipeId)) return false;
+        return String(r.code || '').trim().toLowerCase() === trimRecipeCode.toLowerCase();
+      });
+      if (dupRecipeCode) {
+        setModalAndPageError(`Production code "${trimRecipeCode}" is already used by "${dupRecipeCode.name}". Duplicate code is not allowed.`);
+        return;
+      }
     }
 
     if (!(Number(recipeForm.yieldQuantity) > 0)) {
@@ -1655,7 +1679,29 @@ export default function Production() {
                 <span>{recipeModalError}</span>
               </div>
             )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-ink-700">
+                    Formula Code *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setRecipeForm(f => ({ ...f, code: getNextRecipeCode(f.station) }))}
+                    className="text-[10px] font-bold text-blue-600 hover:text-blue-800 cursor-pointer"
+                  >
+                    Auto Next
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={recipeForm.code}
+                  onChange={(e) => setRecipeForm({ ...recipeForm, code: e.target.value })}
+                  placeholder="e.g. KPRC-0011"
+                  className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs font-mono font-bold text-ink-900"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-bold text-ink-700 mb-1">
                   Formula Name *
