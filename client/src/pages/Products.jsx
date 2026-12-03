@@ -816,11 +816,19 @@ const Products = () => {
     const rows = [];
     for (const p of filteredProducts) {
       const ings = Array.isArray(p.ingredients) ? p.ingredients : [];
+      const baseFields = {
+        'Product Code': p.code || '',
+        'Product Name': p.name || '',
+        'Department': p.parentCategory || 'FOOD',
+        'Category': p.category || 'General',
+        'UOM': p.uom || 'Pcs',
+        'Reg. Date': p.createdAt ? new Date(p.createdAt).toLocaleDateString('en-US') : '—',
+        'Selling Price (ETB)': Number(p.sellingPrice || 0),
+      };
       if (ings.length > 0) {
         for (const ing of ings) {
           rows.push({
-            'Product Code': p.code || '',
-            'Product Name': p.name || '',
+            ...baseFields,
             'Recip code': ing.material?.code || '',
             'Ingredient Name': ing.material?.name || '',
             'Quantity': ing.quantity ?? '',
@@ -829,8 +837,7 @@ const Products = () => {
         }
       } else {
         rows.push({
-          'Product Code': p.code || '',
-          'Product Name': p.name || '',
+          ...baseFields,
           'Recip code': '',
           'Ingredient Name': '',
           'Quantity': '',
@@ -849,11 +856,15 @@ const Products = () => {
   // Reset to page 1 on search, code filter, date filter, recipe filter, or category filter
   useEffect(() => { setPage(1); }, [search, codeFilter, fromDate, toDate, recipeFilter, categoryFilter]);
   const pdfColumns = [
-    { header: 'Product Code', accessor: 'Product Code' },
-    { header: 'Product Name', accessor: 'Product Name' },
+    { header: 'Code', accessor: 'Product Code' },
+    { header: 'Product', accessor: 'Product Name' },
+    { header: 'Category', accessor: 'Category' },
+    { header: 'UOM', accessor: 'UOM', align: 'center' },
+    { header: 'Reg. Date', accessor: 'Reg. Date', align: 'center' },
+    { header: 'Selling Price', accessor: 'Selling Price (ETB)', align: 'right' },
     { header: 'Recip code', accessor: 'Recip code' },
     { header: 'Ingredient Name', accessor: 'Ingredient Name' },
-    { header: 'Quantity', accessor: 'Quantity', align: 'right' },
+    { header: 'Qty', accessor: 'Quantity', align: 'right' },
     { header: 'Unit', accessor: 'Unit', align: 'center' },
   ];
 
