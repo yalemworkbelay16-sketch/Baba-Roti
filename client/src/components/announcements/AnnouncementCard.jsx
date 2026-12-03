@@ -644,7 +644,7 @@ export default function AnnouncementCard({
                     </span>
                     <div>
                       <div className="font-serif text-xs sm:text-sm font-black uppercase tracking-[0.16em] text-[#1e3a5f] dark:text-amber-300">
-                        Baba Roti Café &amp; Bakery
+                        Baba Roti Café
                       </div>
                       <div className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-amber-700 dark:text-amber-400/90">
                         Certificate of Appreciation · A4 Executive Award

@@ -221,7 +221,7 @@ function buildCertificateHtml({
         </svg>
 
         <div>
-          <div class="brand">☕ BABA ROTI CAFÉ &amp; BAKERY</div>
+          <div class="brand">☕ BABA ROTI CAFÉ</div>
           <div class="brand-sub">Official Staff Recognition &amp; Excellence Program</div>
           <div class="cert-title">Certificate of Appreciation</div>
           <div><span class="ribbon">★ ${esc(awardBadge || 'Outstanding Performance & System Mastery')} ★</span></div>
@@ -419,7 +419,7 @@ export default function A4CertificateModal({ open, onClose, announcement }) {
                 {/* Top Brand + Title */}
                 <div className="space-y-1">
                   <p className="text-xs sm:text-base font-black tracking-[0.22em] text-[#0a1b47] uppercase">
-                    ☕ Baba Roti Café &amp; Bakery
+                    ☕ Baba Roti Café
                   </p>
                   <p className="text-[8px] sm:text-[10px] font-bold tracking-[0.2em] text-amber-700 uppercase">
                     Official Staff Recognition &amp; Excellence Program
