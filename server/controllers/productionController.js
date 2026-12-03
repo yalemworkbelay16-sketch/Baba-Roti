@@ -56,7 +56,7 @@ const getProductionRecipes = asyncHandler(async (req, res) => {
   const recipes = await ProductionRecipe.find(filter)
     .populate('targetMaterial', 'name unit currentStock mainStoreStock kitchenStock barStock unitCost category storeLocation isProduced')
     .populate('ingredients.material', 'name unit currentStock mainStoreStock kitchenStock barStock unitCost category storeLocation')
-    .sort({ name: 1 })
+    .sort({ code: 1, name: 1 })
     .lean();
   res.json(recipes);
 });

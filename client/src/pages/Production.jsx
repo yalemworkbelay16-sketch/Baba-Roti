@@ -286,6 +286,11 @@ export default function Production() {
         if (!matchName && !matchCode && !matchTarget && !matchIngs) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const ca = String(a.code || '');
+      const cb = String(b.code || '');
+      const cmp = ca.localeCompare(cb, undefined, { numeric: true, sensitivity: 'base' });
+      return cmp !== 0 ? cmp : String(a.name || '').localeCompare(String(b.name || ''));
     });
   }, [availableRecipes, recipeStationTab, recipeSearch]);
 
