@@ -215,14 +215,28 @@ export default function Login() {
         .login-root * { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
 
         /* ── layout ── */
+        .login-page-bg {
+          min-height: 100dvh;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 1.5rem;
+          background: #eef2f7;
+        }
         .login-root {
           display: grid;
-          grid-template-columns: 1.05fr 1fr;
-          min-height: 100dvh;
+          grid-template-columns: 0.95fr 1.05fr;
+          width: 100%;
+          max-width: 960px;
+          min-height: 540px;
+          border-radius: 18px;
+          overflow: hidden;
           background: #fff;
+          box-shadow: 0 24px 60px -15px rgba(15, 36, 135, 0.20), 0 4px 16px rgba(0, 0, 0, 0.06);
         }
         @media (max-width: 900px) {
-          .login-root { grid-template-columns: 1fr; }
+          .login-page-bg { padding: 0.75rem; }
+          .login-root { grid-template-columns: 1fr; max-width: 480px; min-height: auto; }
         }
 
         /* ── LEFT PANEL ── */
@@ -753,7 +767,8 @@ export default function Login() {
         }
       `}</style>
 
-      <div className="login-root">
+      <div className="login-page-bg">
+        <div className="login-root">
 
         {/* ════════════════════ LEFT — HERO ════════════════════ */}
         <section className="login-hero" aria-label="Application branding">
@@ -1066,6 +1081,7 @@ export default function Login() {
           </footer>
 
         </main>
+        </div>
       </div>
     </>
   );
