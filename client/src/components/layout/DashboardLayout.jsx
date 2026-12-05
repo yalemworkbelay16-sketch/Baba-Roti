@@ -78,11 +78,11 @@ const DashboardLayout = () => {
           />
         </div>
         {isPos ? (
-          <main className="flex-1 flex flex-col overflow-hidden min-h-0 bg-[#f4f7fb] dark:bg-[#030919] pb-16 lg:pb-0">
+          <main className="flex-1 flex flex-col overflow-hidden min-h-0 bg-[#f4f7fb] dark:bg-[#030919] circuit-bg-light pb-16 lg:pb-0">
             <Outlet />
           </main>
         ) : (
-          <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6 flex flex-col justify-between pb-32 lg:pb-6 bg-[#f4f7fb] dark:bg-[#030919]">
+          <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-6 flex flex-col justify-between pb-32 lg:pb-6 bg-[#f4f7fb] dark:bg-[#030919] circuit-bg-light">
             <div className="w-full max-w-[1600px] mx-auto">
               <Outlet />
             </div>

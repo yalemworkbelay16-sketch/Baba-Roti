@@ -65,6 +65,16 @@ body {
   outline-offset: 2px;
 }
 
+/* ── Subtle Circuit-Board Light Background Pattern (Consistent across Login & App) ── */
+.circuit-bg-light {
+  background-color: #f4f6f9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23dde2ea' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 0v28l16 16h32'/%3E%3Ccircle cx='68' cy='44' r='3'/%3E%3Cpath d='M0 64h24l14 14v26'/%3E%3Ccircle cx='38' cy='108' r='3'/%3E%3Cpath d='M48 0v18l14 14h22'/%3E%3Ccircle cx='88' cy='32' r='3'/%3E%3Cpath d='M112 0v36l-16 16v32l16 16h32'/%3E%3Ccircle cx='148' cy='100' r='3'/%3E%3Cpath d='M160 28h-24l-12 12v22'/%3E%3Ccircle cx='124' cy='66' r='3'/%3E%3Cpath d='M64 160v-32l18-18h24'/%3E%3Ccircle cx='110' cy='110' r='3'/%3E%3Cpath d='M0 128h28l16 16v16'/%3E%3Cpath d='M84 160v-20l-14-14H48'/%3E%3Ccircle cx='44' cy='126' r='3'/%3E%3Cpath d='M160 132h-22l-14 14v14'/%3E%3Cpath d='M56 76h28l14-14V44'/%3E%3Ccircle cx='52' cy='76' r='3'/%3E%3Ccircle cx='98' cy='40' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+html.dark .circuit-bg-light {
+  background-image: none;
+}
+
 /* ── Global Blue-Black Abyss Dark Mode (Harmonized with blueblack Sidebar) ── */
 html.dark body {
   background-color: #030919;

@@ -221,7 +221,7 @@ export default function Login() {
           align-items: center;
           justify-content: center;
           padding: 1.5rem;
-          background: #eef2f7;
+          background-color: #f4f6f9;
         }
         .login-root {
           display: grid;
@@ -767,7 +767,7 @@ export default function Login() {
         }
       `}</style>
 
-      <div className="login-page-bg">
+      <div className="login-page-bg circuit-bg-light">
         <div className="login-root">
 
         {/* ════════════════════ LEFT — HERO ════════════════════ */}
