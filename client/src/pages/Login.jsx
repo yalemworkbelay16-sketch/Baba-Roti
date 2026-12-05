@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Phone, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import { BabaRotiIcon } from '../components/ui/BabaRotiLogo';
@@ -777,11 +777,61 @@ export default function Login() {
               Run every store and kitchen from one desk. Receive goods, cost recipes,
               approve vouchers and balance the stock ledger without the paperwork.
             </p>
+
+            {/* ── Structured System Highlights (matching reference layout, keeping blue theme) ── */}
+            <div className="mt-7 space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
+                  <UtensilsCrossed size={16} />
+                </div>
+                <div>
+                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                    Staff Meal &amp; Daily Consumption
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
+                    Record staff meal consumption and daily food &amp; drink usage with instant recipe tracking.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
+                  <PackageCheck size={16} />
+                </div>
+                <div>
+                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                    Daily Purchased Material Records
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
+                    Log daily purchased materials, GRV receiving vouchers, and kitchen/bar stock transfers.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
+                  <ShieldCheck size={16} />
+                </div>
+                <div>
+                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                    Secure Team Sign-In
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
+                    Allowed for Baba Roti team only — sign in securely with Telegram OTP verification.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* left footer */}
-          <footer className="login-hero__footer">
-            © 2026 Baba Roti Café Hotel &amp; Resort Management SC. All rights reserved.
+          <footer className="login-hero__footer space-y-1">
+            <p className="text-xs font-semibold text-white/90">
+              Allowed for Baba Roti team only. Remember: All trails &amp; activities are recorded.
+            </p>
+            <p className="text-[11px] text-white/60">
+              © 2026 Baba Roti Café Management System. All rights reserved.
+            </p>
           </footer>
         </section>
 
