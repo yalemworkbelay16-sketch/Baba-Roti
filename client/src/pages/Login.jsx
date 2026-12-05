@@ -231,7 +231,7 @@ export default function Login() {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          padding: clamp(2rem, 5vw, 4rem);
+          padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1.5rem, 4vw, 3rem);
           overflow: hidden;
           background: linear-gradient(160deg, #2b4bd0 0%, #1b34a8 55%, #0f2487 100%);
           /* radial glow top-left */
@@ -242,7 +242,7 @@ export default function Login() {
           color: #fff;
         }
         @media (max-width: 900px) {
-          .login-hero { padding: 2.5rem 1.75rem 2rem; }
+          .login-hero { padding: 1.75rem 1.25rem 1.5rem; }
         }
 
         .login-hero__content {
@@ -250,20 +250,20 @@ export default function Login() {
           z-index: 1;
           display: flex;
           flex-direction: column;
-          gap: 1.5rem;
+          gap: 0.75rem;
           margin: auto 0;
-          padding: 3rem 0;
-          max-width: 34ch;
+          padding: 1rem 0;
+          max-width: 42ch;
         }
         @media (max-width: 900px) {
-          .login-hero__content { padding: 2rem 0 1.5rem; max-width: 100%; }
+          .login-hero__content { padding: 1rem 0; max-width: 100%; }
         }
 
         .login-hero__heading {
-          font-size: clamp(40px, 5vw, 62px);
+          font-size: clamp(28px, 3.2vw, 42px);
           font-weight: 800;
-          line-height: 1.05;
-          letter-spacing: -0.03em;
+          line-height: 1.08;
+          letter-spacing: -0.025em;
           margin: 0;
         }
 
@@ -285,10 +285,10 @@ export default function Login() {
 
         .login-hero__desc {
           margin: 0;
-          font-size: 1rem;
-          line-height: 1.65;
+          font-size: 0.875rem;
+          line-height: 1.5;
           color: #dbe4ff;
-          max-width: 40ch;
+          max-width: 42ch;
         }
 
         .login-hero__footer {
@@ -297,7 +297,7 @@ export default function Login() {
           font-size: 0.72rem;
           color: rgba(219,228,255,.65);
           border-top: 1px solid rgba(255,255,255,.15);
-          padding-top: 1.25rem;
+          padding-top: 0.75rem;
         }
 
         /* ══════════════════════════════════════════
@@ -761,63 +761,62 @@ export default function Login() {
 
           {/* Baba Roti Café Official Emblem */}
           <div style={{ position: 'relative', zIndex: 1 }}>
-            <div className="rounded-full p-1 shadow-2xl ring-4 ring-amber-400/50 inline-block bg-[#450f0f] backdrop-blur-md transition-all duration-300 hover:scale-105 hover:ring-amber-400/80">
-              <BabaRotiIcon size={100} className="shadow-none ring-0" />
+            <div className="rounded-full p-1 shadow-xl ring-2 ring-amber-400/50 inline-block bg-[#450f0f] backdrop-blur-md transition-all duration-300 hover:scale-105 hover:ring-amber-400/80">
+              <BabaRotiIcon size={64} className="shadow-none ring-0" />
             </div>
           </div>
 
           {/* headline + body */}
           <div className="login-hero__content">
             <h1 className="login-hero__heading">
-              Hello<br />
+              Hello,<br />
               Baba Roti Café!&nbsp;
               <span className="login-hero__wave" role="img" aria-label="food and drinks">🍽️</span>
             </h1>
             <p className="login-hero__desc">
-              Run every store and kitchen from one desk. Receive goods, cost recipes,
-              approve vouchers and balance the stock ledger without the paperwork.
+              Run every store and kitchen from one desk — simple, fast, and paperless.
             </p>
 
-            {/* ── Structured System Highlights (matching reference layout, keeping blue theme) ── */}
-            <div className="mt-7 space-y-4">
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
-                  <UtensilsCrossed size={16} />
+            {/* ── Compact Structured System Highlights ── */}
+            <div className="mt-2 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                  <UtensilsCrossed size={14} />
                 </div>
                 <div>
-                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                  <p className="text-xs font-bold text-white leading-tight">
                     Staff Meal &amp; Daily Consumption
                   </p>
-                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
-                    Record staff meal consumption and daily food &amp; drink usage with instant recipe tracking.
+                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                    Record staff meals &amp; daily consumption with instant recipe tracking.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
-                  <PackageCheck size={16} />
+              <div className="flex items-start gap-3">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                  <PackageCheck size={14} />
                 </div>
                 <div>
-                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                  <p className="text-xs font-bold text-white leading-tight">
                     Daily Purchased Material Records
                   </p>
-                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
-                    Log daily purchased materials, GRV receiving vouchers, and kitchen/bar stock transfers.
+                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                    Log daily purchased materials, GRV vouchers &amp; station transfers.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 border border-white/20 text-white shadow-xs">
-                  <ShieldCheck size={16} />
+              <div className="flex items-start gap-3">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                  <ShieldCheck size={14} />
                 </div>
                 <div>
-                  <p className="text-[13.5px] font-bold text-white leading-snug">
+                  <p className="text-xs font-bold text-white leading-tight">
                     Secure Team Sign-In
                   </p>
-                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
-                    Allowed for Baba Roti team only — sign in securely with Telegram OTP verification.
+                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                    Allowed for Baba Roti team only via Telegram OTP verification.
                   </p>
                 </div>
               </div>
@@ -825,11 +824,11 @@ export default function Login() {
           </div>
 
           {/* left footer */}
-          <footer className="login-hero__footer space-y-1">
-            <p className="text-xs font-semibold text-white/90">
+          <footer className="login-hero__footer space-y-0.5">
+            <p className="text-[11px] font-semibold text-white/90">
               Allowed for Baba Roti team only. Remember: All trails &amp; activities are recorded.
             </p>
-            <p className="text-[11px] text-white/60">
+            <p className="text-[10px] text-white/60">
               © 2026 Baba Roti Café Management System. All rights reserved.
             </p>
           </footer>
