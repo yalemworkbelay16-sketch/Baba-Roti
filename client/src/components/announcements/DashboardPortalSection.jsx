@@ -20,7 +20,7 @@ export default function DashboardPortalSection({ compact = false }) {
     }
   });
 
-  const canManage = ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
+  const canManage = ['admin', 'dev', 'operation_manager'].includes(String(user?.role || '').toLowerCase());
 
   const fetchPortal = useCallback(async () => {
     if (!user?._id) return;

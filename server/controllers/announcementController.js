@@ -10,7 +10,7 @@ const { logActivity } = require('../utils/activityLogger');
 const PRIORITY_RANK = { urgent: 0, medium: 1, normal: 2 };
 
 function isAdminOrDev(user) {
-  return ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
+  return ['admin', 'dev', 'operation_manager'].includes(String(user?.role || '').toLowerCase());
 }
 
 function getLocalDateKey(val = new Date()) {
@@ -157,11 +157,11 @@ const getPortalAnnouncements = asyncHandler(async (req, res) => {
   const filtered = adminManage
     ? docs
     : docs.filter((d) => {
-        if (!isAnnouncementCurrentlyValid(d)) return false;
-        // Question authors always see their own questions
-        if (d.category === 'question' && d.postedBy && String(d.postedBy?._id || d.postedBy) === uid) return true;
-        return canUserSeeAnnouncement(d, req.user);
-      });
+      if (!isAnnouncementCurrentlyValid(d)) return false;
+      // Question authors always see their own questions
+      if (d.category === 'question' && d.postedBy && String(d.postedBy?._id || d.postedBy) === uid) return true;
+      return canUserSeeAnnouncement(d, req.user);
+    });
 
   const sorted = sortAnnouncements(filtered).map((d) => formatForUser(d, req.user._id));
   res.json(sorted);

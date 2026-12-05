@@ -275,7 +275,7 @@ export default function InformationPortal() {
   const highlightId = searchParams.get('highlight') || '';
   const askParam = searchParams.get('ask') === '1';
 
-  const canManage = ['admin', 'dev'].includes(String(user?.role || '').toLowerCase());
+  const canManage = ['admin', 'dev', 'operation_manager'].includes(String(user?.role || '').toLowerCase());
 
   const [announcements, setAnnouncements] = useState([]);
   const [staffList, setStaffList] = useState([]);
