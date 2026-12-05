@@ -773,48 +773,46 @@ export default function Login() {
       `}</style>
 
       <div className="login-page-bg circuit-bg-light">
-        {/* ── 4-Corner Converging Baba Roti Circuit Traces ("Working Together") ── */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="none"
-          className="pointer-events-none fixed inset-0 h-full w-full z-[1] hidden md:block"
-        >
-          <defs>
-            <linearGradient id="babaBlueTrace" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.25" />
-            </linearGradient>
-            <linearGradient id="babaGoldTrace" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#d97706" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.25" />
-            </linearGradient>
-          </defs>
-          {/* Top-Left -> Card Top-Left */}
-          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M0 40 H110 L235 165" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
-            <path d="M40 0 V75 L150 185 H225" stroke="url(#babaGoldTrace)" strokeWidth="2" />
-            <circle cx="235" cy="165" r="4.5" fill="#2563eb" opacity="0.7" />
-            <circle cx="225" cy="185" r="4" fill="#f59e0b" opacity="0.75" />
-            {/* Top-Right -> Card Top-Right */}
-            <path d="M1440 40 H1330 L1205 165" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
-            <path d="M1400 0 V75 L1290 185 H1215" stroke="url(#babaGoldTrace)" strokeWidth="2" />
-            <circle cx="1205" cy="165" r="4.5" fill="#2563eb" opacity="0.7" />
-            <circle cx="1215" cy="185" r="4" fill="#f59e0b" opacity="0.75" />
-            {/* Bottom-Left -> Card Bottom-Left */}
-            <path d="M0 860 H110 L235 735" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
-            <path d="M40 900 V825 L150 715 H225" stroke="url(#babaGoldTrace)" strokeWidth="2" />
-            <circle cx="235" cy="735" r="4.5" fill="#2563eb" opacity="0.7" />
-            <circle cx="225" cy="715" r="4" fill="#f59e0b" opacity="0.75" />
-            {/* Bottom-Right -> Card Bottom-Right */}
-            <path d="M1440 860 H1330 L1205 735" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
-            <path d="M1400 900 V825 L1290 715 H1215" stroke="url(#babaGoldTrace)" strokeWidth="2" />
-            <circle cx="1205" cy="735" r="4.5" fill="#2563eb" opacity="0.7" />
-            <circle cx="1215" cy="715" r="4" fill="#f59e0b" opacity="0.75" />
-          </g>
-        </svg>
+        <div className="relative w-full max-w-[960px]">
+          {/* ── 4-Corner Converging Baba Roti Circuit Traces Touching Card Corners ── */}
+          {/* Top-Left Corner */}
+          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -top-[110px] -left-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M-120 10 H45 L154 114" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
+              <path d="M10 -80 V28 L96 114 H154" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
+              <circle cx="154" cy="114" r="4.5" fill="#2563eb" />
+              <circle cx="154" cy="114" r="8" fill="#2563eb" fillOpacity="0.18" />
+            </g>
+          </svg>
+          {/* Top-Right Corner */}
+          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -top-[110px] -right-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M280 10 H115 L6 114" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
+              <path d="M150 -80 V28 L64 114 H6" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
+              <circle cx="6" cy="114" r="4.5" fill="#2563eb" />
+              <circle cx="6" cy="114" r="8" fill="#2563eb" fillOpacity="0.18" />
+            </g>
+          </svg>
+          {/* Bottom-Left Corner */}
+          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -bottom-[110px] -left-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M-120 110 H45 L154 6" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
+              <path d="M10 200 V92 L96 6 H154" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
+              <circle cx="154" cy="6" r="4.5" fill="#f59e0b" />
+              <circle cx="154" cy="6" r="8" fill="#f59e0b" fillOpacity="0.2" />
+            </g>
+          </svg>
+          {/* Bottom-Right Corner */}
+          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -bottom-[110px] -right-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M280 110 H115 L6 6" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
+              <path d="M150 200 V92 L64 6 H6" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
+              <circle cx="6" cy="6" r="4.5" fill="#f59e0b" />
+              <circle cx="6" cy="6" r="8" fill="#f59e0b" fillOpacity="0.2" />
+            </g>
+          </svg>
 
-        <div className="login-root">
+          <div className="login-root">
 
         {/* ════════════════════ LEFT — HERO ════════════════════ */}
         <section className="login-hero" aria-label="Application branding">
@@ -1127,6 +1125,7 @@ export default function Login() {
           </footer>
 
         </main>
+          </div>
         </div>
       </div>
     </>
