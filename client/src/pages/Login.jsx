@@ -216,14 +216,18 @@ export default function Login() {
 
         /* ── layout ── */
         .login-page-bg {
+          position: relative;
           min-height: 100dvh;
           display: flex;
           align-items: center;
           justify-content: center;
           padding: 1.5rem;
-          background-color: #f4f6f9;
+          background-color: #f4f3f1;
+          overflow: hidden;
         }
         .login-root {
+          position: relative;
+          z-index: 2;
           display: grid;
           grid-template-columns: 0.95fr 1.05fr;
           width: 100%;
@@ -232,7 +236,8 @@ export default function Login() {
           border-radius: 18px;
           overflow: hidden;
           background: #fff;
-          box-shadow: 0 24px 60px -15px rgba(15, 36, 135, 0.20), 0 4px 16px rgba(0, 0, 0, 0.06);
+          border: 1px solid rgba(37, 99, 235, 0.22);
+          box-shadow: 0 26px 64px -14px rgba(15, 36, 135, 0.28), 0 0 0 1px rgba(245, 158, 11, 0.18);
         }
         @media (max-width: 900px) {
           .login-page-bg { padding: 0.75rem; }
@@ -768,6 +773,47 @@ export default function Login() {
       `}</style>
 
       <div className="login-page-bg circuit-bg-light">
+        {/* ── 4-Corner Converging Baba Roti Circuit Traces ("Working Together") ── */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="none"
+          className="pointer-events-none fixed inset-0 h-full w-full z-[1] hidden md:block"
+        >
+          <defs>
+            <linearGradient id="babaBlueTrace" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.25" />
+            </linearGradient>
+            <linearGradient id="babaGoldTrace" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#d97706" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.25" />
+            </linearGradient>
+          </defs>
+          {/* Top-Left -> Card Top-Left */}
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M0 40 H110 L235 165" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
+            <path d="M40 0 V75 L150 185 H225" stroke="url(#babaGoldTrace)" strokeWidth="2" />
+            <circle cx="235" cy="165" r="4.5" fill="#2563eb" opacity="0.7" />
+            <circle cx="225" cy="185" r="4" fill="#f59e0b" opacity="0.75" />
+            {/* Top-Right -> Card Top-Right */}
+            <path d="M1440 40 H1330 L1205 165" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
+            <path d="M1400 0 V75 L1290 185 H1215" stroke="url(#babaGoldTrace)" strokeWidth="2" />
+            <circle cx="1205" cy="165" r="4.5" fill="#2563eb" opacity="0.7" />
+            <circle cx="1215" cy="185" r="4" fill="#f59e0b" opacity="0.75" />
+            {/* Bottom-Left -> Card Bottom-Left */}
+            <path d="M0 860 H110 L235 735" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
+            <path d="M40 900 V825 L150 715 H225" stroke="url(#babaGoldTrace)" strokeWidth="2" />
+            <circle cx="235" cy="735" r="4.5" fill="#2563eb" opacity="0.7" />
+            <circle cx="225" cy="715" r="4" fill="#f59e0b" opacity="0.75" />
+            {/* Bottom-Right -> Card Bottom-Right */}
+            <path d="M1440 860 H1330 L1205 735" stroke="url(#babaBlueTrace)" strokeWidth="2.4" />
+            <path d="M1400 900 V825 L1290 715 H1215" stroke="url(#babaGoldTrace)" strokeWidth="2" />
+            <circle cx="1205" cy="735" r="4.5" fill="#2563eb" opacity="0.7" />
+            <circle cx="1215" cy="715" r="4" fill="#f59e0b" opacity="0.75" />
+          </g>
+        </svg>
+
         <div className="login-root">
 
         {/* ════════════════════ LEFT — HERO ════════════════════ */}
