@@ -774,357 +774,357 @@ export default function Login() {
 
       <div className="login-page-bg circuit-bg-light">
         <div className="relative w-full max-w-[960px]">
-          {/* ── 4-Corner Converging Baba Roti Circuit Traces Touching Card Corners ── */}
-          {/* Top-Left Corner */}
-          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -top-[110px] -left-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M-120 10 H45 L154 114" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
-              <path d="M10 -80 V28 L96 114 H154" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
-              <circle cx="154" cy="114" r="4.5" fill="#2563eb" />
-              <circle cx="154" cy="114" r="8" fill="#2563eb" fillOpacity="0.18" />
-            </g>
-          </svg>
-          {/* Top-Right Corner */}
-          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -top-[110px] -right-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M280 10 H115 L6 114" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
-              <path d="M150 -80 V28 L64 114 H6" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
-              <circle cx="6" cy="114" r="4.5" fill="#2563eb" />
-              <circle cx="6" cy="114" r="8" fill="#2563eb" fillOpacity="0.18" />
-            </g>
-          </svg>
-          {/* Bottom-Left Corner */}
-          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -bottom-[110px] -left-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M-120 110 H45 L154 6" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
-              <path d="M10 200 V92 L96 6 H154" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
-              <circle cx="154" cy="6" r="4.5" fill="#f59e0b" />
-              <circle cx="154" cy="6" r="8" fill="#f59e0b" fillOpacity="0.2" />
-            </g>
-          </svg>
-          {/* Bottom-Right Corner */}
-          <svg aria-hidden="true" viewBox="0 0 160 120" className="pointer-events-none hidden md:block absolute -bottom-[110px] -right-[150px] w-[160px] h-[120px] z-[3] overflow-visible">
-            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M280 110 H115 L6 6" stroke="#2563eb" strokeOpacity="0.6" strokeWidth="2.2" />
-              <path d="M150 200 V92 L64 6 H6" stroke="#f59e0b" strokeOpacity="0.65" strokeWidth="1.9" />
-              <circle cx="6" cy="6" r="4.5" fill="#f59e0b" />
-              <circle cx="6" cy="6" r="8" fill="#f59e0b" fillOpacity="0.2" />
-            </g>
-          </svg>
+          {/* ── 4-Corner Converging Baba Roti Circuit Traces (Screen Corners -> Card Corners) ── */}
+          {[
+            { pos: 'bottom-[calc(100%-4px)] right-[calc(100%-4px)]', dotPos: '-top-1 -left-1', flip: '' },
+            { pos: 'bottom-[calc(100%-4px)] left-[calc(100%-4px)]', dotPos: '-top-1 -right-1', flip: '-scale-x-100' },
+            { pos: 'top-[calc(100%-4px)] right-[calc(100%-4px)]', dotPos: '-bottom-1 -left-1', flip: '-scale-y-100' },
+            { pos: 'top-[calc(100%-4px)] left-[calc(100%-4px)]', dotPos: '-bottom-1 -right-1', flip: '-scale-x-100 -scale-y-100' },
+          ].map((c, idx) => (
+            <React.Fragment key={idx}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className={`pointer-events-none hidden md:block absolute ${c.pos} ${c.flip} w-[50vw] h-[50vh] z-[1]`}
+              >
+                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  <path
+                    d="M 0 0 L 68 68 L 100 100"
+                    stroke="#2563eb"
+                    strokeOpacity="0.6"
+                    strokeWidth="2.2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d="M 0 14 H 38 L 82 58 V 82 L 100 100"
+                    stroke="#f59e0b"
+                    strokeOpacity="0.7"
+                    strokeWidth="1.8"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </g>
+              </svg>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none hidden md:block absolute ${c.dotPos} h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-amber-400 shadow-sm z-[4]`}
+              />
+            </React.Fragment>
+          ))}
 
           <div className="login-root">
 
-        {/* ════════════════════ LEFT — HERO ════════════════════ */}
-        <section className="login-hero" aria-label="Application branding">
-          <CurvedLines />
+            {/* ════════════════════ LEFT — HERO ════════════════════ */}
+            <section className="login-hero" aria-label="Application branding">
+              <CurvedLines />
 
-          {/* Baba Roti Café Official Emblem */}
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <div className="rounded-full p-1 shadow-xl ring-2 ring-amber-400/50 inline-block bg-[#450f0f] backdrop-blur-md transition-all duration-300 hover:scale-105 hover:ring-amber-400/80">
-              <BabaRotiIcon size={64} className="shadow-none ring-0" />
-            </div>
-          </div>
-
-          {/* headline + body */}
-          <div className="login-hero__content">
-            <h1 className="login-hero__heading">
-              Hello,<br />
-              Baba Roti Café!&nbsp;
-              <span className="login-hero__wave" role="img" aria-label="food and drinks">🍽️</span>
-            </h1>
-            <p className="login-hero__desc">
-              Run every store and kitchen from one desk — simple, fast, and paperless.
-            </p>
-
-            {/* ── Compact Structured System Highlights ── */}
-            <div className="mt-2 space-y-2.5">
-              <div className="flex items-start gap-3">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
-                  <UtensilsCrossed size={14} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white leading-tight">
-                    Staff Meal &amp; Daily Consumption
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
-                    Record staff meals &amp; daily consumption with instant recipe tracking.
-                  </p>
+              {/* Baba Roti Café Official Emblem */}
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                <div className="rounded-full p-1 shadow-xl ring-2 ring-amber-400/50 inline-block bg-[#450f0f] backdrop-blur-md transition-all duration-300 hover:scale-105 hover:ring-amber-400/80">
+                  <BabaRotiIcon size={64} className="shadow-none ring-0" />
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
-                  <PackageCheck size={14} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white leading-tight">
-                    Daily Purchased Material Records
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
-                    Log daily purchased materials, GRV vouchers &amp; station transfers.
-                  </p>
-                </div>
-              </div>
+              {/* headline + body */}
+              <div className="login-hero__content">
+                <h1 className="login-hero__heading">
+                  Hello,<br />
+                  Baba Roti Café!&nbsp;
+                  <span className="login-hero__wave" role="img" aria-label="food and drinks">🍽️</span>
+                </h1>
+                <p className="login-hero__desc">
+                  Run every store and kitchen from one desk — simple, fast, and paperless.
+                </p>
 
-              <div className="flex items-start gap-3">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
-                  <ShieldCheck size={14} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white leading-tight">
-                    Secure Team Sign-In
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
-                    Allowed for Baba Roti team only via Telegram OTP verification.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* left footer */}
-          <footer className="login-hero__footer space-y-0.5">
-            <p className="text-[11px] font-semibold text-white/90">
-              Allowed for Baba Roti team only. Remember: All trails &amp; activities are recorded.
-            </p>
-            <p className="text-[10px] text-white/60">
-              © 2026 Baba Roti Café Management System. All rights reserved.
-            </p>
-          </footer>
-        </section>
-
-        {/* ════════════════════ RIGHT — FORM ════════════════════ */}
-        <main className="login-form-panel">
-
-          {/* top bar */}
-          <div className="login-topbar">
-            <div className="flex items-center gap-2.5">
-              <BabaRotiIcon size={32} className="ring-2 ring-amber-400/50 shadow-sm" />
-              <span className="login-wordmark flex items-center gap-1" aria-label="Baba Roti Café">
-                <span className="login-wordmark__five">Baba </span>
-                <span className="login-wordmark__stop">Roti</span>
-                <span className="ml-1 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-xs">Café</span>
-              </span>
-            </div>
-            <div className="login-status" aria-live="polite">
-              <span className="login-status__dot" aria-hidden="true" />
-              System online
-            </div>
-          </div>
-
-          {/* centred form block */}
-          <div className="login-form-wrap">
-            <div className="login-form-block">
-
-              {/* ══ STEP 1: Phone number ══ */}
-              {step === 'phone' && (
-                <div className="otp-step">
-                  <h2 className="otp-step__title">Verify your identity</h2>
-                  <p className="otp-step__sub">
-                    Enter your registered phone number. We'll send a one-time code to your Telegram.
-                  </p>
-
-                  {otpError && (
-                    <div className="login-server-error" role="alert">
-                      <span aria-hidden="true">⚠</span><span>{otpError}</span>
+                {/* ── Compact Structured System Highlights ── */}
+                <div className="mt-2 space-y-2.5">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                      <UtensilsCrossed size={14} />
                     </div>
-                  )}
-
-                  <form onSubmit={handleRequestOtp}>
-                    <label style={{ fontSize: '.7rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '.06em', display: 'block', marginBottom: '.4rem' }}>
-                      Phone Number
-                    </label>
-                    <div className="phone-input-wrap">
-                      <Phone size={16} style={{ color: '#94a3b8', flexShrink: 0 }} />
-                      <input
-                        type="tel"
-                        value={phone}
-                        onChange={e => { setPhone(e.target.value); setOtpError(''); }}
-                        placeholder="e.g. 0911192xxx or +2517012xxx"
-                        autoComplete="tel"
-                        required
-                      />
+                    <div>
+                      <p className="text-xs font-bold text-white leading-tight">
+                        Staff Meal &amp; Daily Consumption
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                        Record staff meals &amp; daily consumption with instant recipe tracking.
+                      </p>
                     </div>
+                  </div>
 
-                    <button
-                      type="submit"
-                      disabled={otpLoading}
-                      className="login-btn-primary"
-                      style={{ marginTop: '1.2rem' }}
-                    >
-                      {otpLoading ? (
-                        <><span className="login-spinner" aria-hidden="true" />Sending OTP…</>
-                      ) : (
-                        <>Send OTP via Telegram <ArrowRight size={16} /></>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                      <PackageCheck size={14} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-white leading-tight">
+                        Daily Purchased Material Records
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                        Log daily purchased materials, GRV vouchers &amp; station transfers.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/15 border border-white/20 text-white">
+                      <ShieldCheck size={14} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-white leading-tight">
+                        Secure Team Sign-In
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-white/75 leading-snug">
+                        Allowed for Baba Roti team only via Telegram OTP verification.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* left footer */}
+              <footer className="login-hero__footer space-y-0.5">
+                <p className="text-[11px] font-semibold text-white/90">
+                  Allowed for Baba Roti team only. Remember: All trails &amp; activities are recorded.
+                </p>
+                <p className="text-[10px] text-white/60">
+                  © 2026 Baba Roti Café Management System. All rights reserved.
+                </p>
+              </footer>
+            </section>
+
+            {/* ════════════════════ RIGHT — FORM ════════════════════ */}
+            <main className="login-form-panel">
+
+              {/* top bar */}
+              <div className="login-topbar">
+                <div className="flex items-center gap-2.5">
+                  <BabaRotiIcon size={32} className="ring-2 ring-amber-400/50 shadow-sm" />
+                  <span className="login-wordmark flex items-center gap-1" aria-label="Baba Roti Café">
+                    <span className="login-wordmark__five">Baba </span>
+                    <span className="login-wordmark__stop">Roti</span>
+                    <span className="ml-1 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-xs">Café</span>
+                  </span>
+                </div>
+                <div className="login-status" aria-live="polite">
+                  <span className="login-status__dot" aria-hidden="true" />
+                  System online
+                </div>
+              </div>
+
+              {/* centred form block */}
+              <div className="login-form-wrap">
+                <div className="login-form-block">
+
+                  {/* ══ STEP 1: Phone number ══ */}
+                  {step === 'phone' && (
+                    <div className="otp-step">
+                      <h2 className="otp-step__title">Verify your identity</h2>
+                      <p className="otp-step__sub">
+                        Enter your registered phone number. We'll send a one-time code to your Telegram.
+                      </p>
+
+                      {otpError && (
+                        <div className="login-server-error" role="alert">
+                          <span aria-hidden="true">⚠</span><span>{otpError}</span>
+                        </div>
                       )}
-                    </button>
-                  </form>
-                </div>
-              )}
 
-              {/* ══ STEP 2: Enter OTP ══ */}
-              {step === 'otp' && (
-                <div className="otp-step">
-                  <h2 className="otp-step__title">Enter OTP</h2>
-                  <p className="otp-step__sub">
-                    A 6-digit code was sent to <strong>{maskedName ? maskedName + "'s" : 'your'}</strong> Telegram.{' '}
-                    Check <strong>@BabarotiBot</strong> and enter the code below.
-                  </p>
+                      <form onSubmit={handleRequestOtp}>
+                        <label style={{ fontSize: '.7rem', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '.06em', display: 'block', marginBottom: '.4rem' }}>
+                          Phone Number
+                        </label>
+                        <div className="phone-input-wrap">
+                          <Phone size={16} style={{ color: '#94a3b8', flexShrink: 0 }} />
+                          <input
+                            type="tel"
+                            value={phone}
+                            onChange={e => { setPhone(e.target.value); setOtpError(''); }}
+                            placeholder="e.g. 0911192xxx or +2517012xxx"
+                            autoComplete="tel"
+                            required
+                          />
+                        </div>
 
-                  {otpError && (
-                    <div className="login-server-error" role="alert">
-                      <span aria-hidden="true">⚠</span><span>{otpError}</span>
+                        <button
+                          type="submit"
+                          disabled={otpLoading}
+                          className="login-btn-primary"
+                          style={{ marginTop: '1.2rem' }}
+                        >
+                          {otpLoading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Sending OTP…</>
+                          ) : (
+                            <>Send OTP via Telegram <ArrowRight size={16} /></>
+                          )}
+                        </button>
+                      </form>
                     </div>
                   )}
 
-                  <form onSubmit={handleVerifyOtp}>
-                    <div className="otp-boxes">
-                      {[0, 1, 2, 3, 4, 5].map(idx => (
-                        <input
-                          key={idx}
-                          ref={otpRefs[idx]}
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={1}
-                          value={otp[idx] || ''}
-                          onChange={e => handleOtpKey(idx, e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
-                              otpRefs[idx - 1]?.current?.focus();
-                            }
-                          }}
-                          onPaste={e => {
-                            const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-                            if (text) { setOtp(text); setTimeout(() => otpRefs[Math.min(text.length, 5)]?.current?.focus(), 0); }
-                            e.preventDefault();
-                          }}
-                          className="otp-box"
-                          autoFocus={idx === 0}
-                          aria-label={`OTP digit ${idx + 1}`}
+                  {/* ══ STEP 2: Enter OTP ══ */}
+                  {step === 'otp' && (
+                    <div className="otp-step">
+                      <h2 className="otp-step__title">Enter OTP</h2>
+                      <p className="otp-step__sub">
+                        A 6-digit code was sent to <strong>{maskedName ? maskedName + "'s" : 'your'}</strong> Telegram.{' '}
+                        Check <strong>@BabarotiBot</strong> and enter the code below.
+                      </p>
+
+                      {otpError && (
+                        <div className="login-server-error" role="alert">
+                          <span aria-hidden="true">⚠</span><span>{otpError}</span>
+                        </div>
+                      )}
+
+                      <form onSubmit={handleVerifyOtp}>
+                        <div className="otp-boxes">
+                          {[0, 1, 2, 3, 4, 5].map(idx => (
+                            <input
+                              key={idx}
+                              ref={otpRefs[idx]}
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={1}
+                              value={otp[idx] || ''}
+                              onChange={e => handleOtpKey(idx, e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Backspace' && !otp[idx] && idx > 0) {
+                                  otpRefs[idx - 1]?.current?.focus();
+                                }
+                              }}
+                              onPaste={e => {
+                                const text = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                                if (text) { setOtp(text); setTimeout(() => otpRefs[Math.min(text.length, 5)]?.current?.focus(), 0); }
+                                e.preventDefault();
+                              }}
+                              className="otp-box"
+                              autoFocus={idx === 0}
+                              aria-label={`OTP digit ${idx + 1}`}
+                            />
+                          ))}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={otpLoading || otp.length < 6}
+                          className="login-btn-primary"
+                        >
+                          {otpLoading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Verifying…</>
+                          ) : 'Verify Code'}
+                        </button>
+                      </form>
+
+                      <div className="otp-resend">
+                        {resendTimer > 0
+                          ? <span>Resend in {resendTimer}s</span>
+                          : <><span>Didn't receive it? </span>
+                            <button type="button" onClick={() => { setStep('phone'); setOtp(''); setOtpError(''); }}>
+                              Go back & resend
+                            </button>
+                          </>
+                        }
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ══ STEP 3: Email + Password login ══ */}
+                  {step === 'login' && (
+                    <div className="otp-step">
+
+                      {/* OTP verified badge */}
+                      <div className="otp-verified-badge">
+                        ✅ Phone verified — sign in to continue
+                      </div>
+
+                      <h2 className="login-heading">Welcome back!</h2>
+                      <p className="login-subtext">
+                        Sign in with the credentials from Store Management or IT Administration.
+                      </p>
+
+                      {/* session timeout notice */}
+                      {location.state?.sessionExpired && !serverError && (
+                        <div className="login-timeout-banner" role="alert">
+                          <strong>Session timeout —</strong> You were automatically signed out after{' '}
+                          {location.state?.timeoutMinutes || 2} minutes of inactivity. Please sign in again.
+                        </div>
+                      )}
+
+                      {serverError && (
+                        <div className="login-server-error" role="alert">
+                          <span aria-hidden="true">⚠</span>
+                          <span>{serverError}</span>
+                        </div>
+                      )}
+
+                      <form onSubmit={handleSubmit} noValidate>
+                        <FloatingInput
+                          id="login-email"
+                          label="Email / Institutional ID"
+                          type="email"
+                          value={email}
+                          onChange={e => setEmail(e.target.value)}
+                          autoComplete="username"
+                          required
+                          hasError={touched.email && !email.trim()}
+                          errorMsg="Enter your email or institutional ID."
                         />
-                      ))}
-                    </div>
+                        <FloatingInput
+                          ref={passwordRef}
+                          id="login-password"
+                          label="Password"
+                          type={showPw ? 'text' : 'password'}
+                          value={password}
+                          onChange={e => setPassword(e.target.value)}
+                          autoComplete="current-password"
+                          required
+                          hasError={touched.password && !password}
+                          errorMsg="Enter your password."
+                          suffix={
+                            <button type="button" onClick={() => setShowPw(v => !v)}
+                              aria-label={showPw ? 'Hide password' : 'Show password'}>
+                              {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
+                            </button>
+                          }
+                        />
 
-                    <button
-                      type="submit"
-                      disabled={otpLoading || otp.length < 6}
-                      className="login-btn-primary"
-                    >
-                      {otpLoading ? (
-                        <><span className="login-spinner" aria-hidden="true" />Verifying…</>
-                      ) : 'Verify Code'}
-                    </button>
-                  </form>
-
-                  <div className="otp-resend">
-                    {resendTimer > 0
-                      ? <span>Resend in {resendTimer}s</span>
-                      : <><span>Didn't receive it? </span>
-                        <button type="button" onClick={() => { setStep('phone'); setOtp(''); setOtpError(''); }}>
-                          Go back & resend
+                        <button
+                          id="login-submit" type="submit" disabled={loading}
+                          className="login-btn-primary" aria-busy={loading}
+                        >
+                          {loading ? (
+                            <><span className="login-spinner" aria-hidden="true" />Signing in…</>
+                          ) : 'Sign in'}
                         </button>
-                      </>
-                    }
-                  </div>
-                </div>
-              )}
+                      </form>
 
-              {/* ══ STEP 3: Email + Password login ══ */}
-              {step === 'login' && (
-                <div className="otp-step">
-
-                  {/* OTP verified badge */}
-                  <div className="otp-verified-badge">
-                    ✅ Phone verified — sign in to continue
-                  </div>
-
-                  <h2 className="login-heading">Welcome back!</h2>
-                  <p className="login-subtext">
-                    Sign in with the credentials from Store Management or IT Administration.
-                  </p>
-
-                  {/* session timeout notice */}
-                  {location.state?.sessionExpired && !serverError && (
-                    <div className="login-timeout-banner" role="alert">
-                      <strong>Session timeout —</strong> You were automatically signed out after{' '}
-                      {location.state?.timeoutMinutes || 2} minutes of inactivity. Please sign in again.
+                      <p className="login-forgot">
+                        Forgot your password?{' '}
+                        <span role="button" tabIndex={0}>Reset credentials</span>
+                      </p>
                     </div>
                   )}
-
-                  {serverError && (
-                    <div className="login-server-error" role="alert">
-                      <span aria-hidden="true">⚠</span>
-                      <span>{serverError}</span>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSubmit} noValidate>
-                    <FloatingInput
-                      id="login-email"
-                      label="Email / Institutional ID"
-                      type="email"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
-                      autoComplete="username"
-                      required
-                      hasError={touched.email && !email.trim()}
-                      errorMsg="Enter your email or institutional ID."
-                    />
-                    <FloatingInput
-                      ref={passwordRef}
-                      id="login-password"
-                      label="Password"
-                      type={showPw ? 'text' : 'password'}
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      autoComplete="current-password"
-                      required
-                      hasError={touched.password && !password}
-                      errorMsg="Enter your password."
-                      suffix={
-                        <button type="button" onClick={() => setShowPw(v => !v)}
-                          aria-label={showPw ? 'Hide password' : 'Show password'}>
-                          {showPw ? <EyeOff size={17} /> : <Eye size={17} />}
-                        </button>
-                      }
-                    />
-
-                    <button
-                      id="login-submit" type="submit" disabled={loading}
-                      className="login-btn-primary" aria-busy={loading}
-                    >
-                      {loading ? (
-                        <><span className="login-spinner" aria-hidden="true" />Signing in…</>
-                      ) : 'Sign in'}
-                    </button>
-                  </form>
-
-                  <p className="login-forgot">
-                    Forgot your password?{' '}
-                    <span role="button" tabIndex={0}>Reset credentials</span>
-                  </p>
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {/* right panel footer */}
-          <footer className="login-footer">
-            <div className="login-footer__top">
-              <span>Developed By <span className="login-footer__name">Novatrix Tech Teams</span></span>
-            </div>
-            <div className="login-footer__bottom">
-              <a
-                href="mailto:support@Baba Roti  Café.com"
-                className="login-footer__support"
-              >
-                Contact support
-              </a>
-              <span className="login-footer__auth">Authorized access only</span>
-            </div>
-          </footer>
+              {/* right panel footer */}
+              <footer className="login-footer">
+                <div className="login-footer__top">
+                  <span>Developed By <span className="login-footer__name">Novatrix Tech Teams</span></span>
+                </div>
+                <div className="login-footer__bottom">
+                  <a
+                    href="mailto:support@Baba Roti  Café.com"
+                    className="login-footer__support"
+                  >
+                    Contact support
+                  </a>
+                  <span className="login-footer__auth">Authorized access only</span>
+                </div>
+              </footer>
 
-        </main>
+            </main>
           </div>
         </div>
       </div>
