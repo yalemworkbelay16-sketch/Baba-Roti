@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useLayoutEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -206,6 +206,32 @@ export default function Login() {
     setTouched({ email: false, password: false });
     setTimeout(() => passwordRef.current?.focus(), 0);
   };
+
+  const cardRef = useRef(null);
+  const [traceGeo, setTraceGeo] = useState(null);
+
+  useLayoutEffect(() => {
+    const updateGeo = () => {
+      if (!cardRef.current) return;
+      const r = cardRef.current.getBoundingClientRect();
+      setTraceGeo({
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      });
+    };
+    updateGeo();
+    window.addEventListener('resize', updateGeo);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateGeo) : null;
+    if (ro && cardRef.current) ro.observe(cardRef.current);
+    return () => {
+      window.removeEventListener('resize', updateGeo);
+      if (ro) ro.disconnect();
+    };
+  }, []);
 
   return (
     <>
@@ -773,46 +799,58 @@ export default function Login() {
       `}</style>
 
       <div className="login-page-bg circuit-bg-light">
-        <div className="relative w-full max-w-[960px]">
-          {/* ── 4-Corner Converging Baba Roti Circuit Traces (Screen Corners -> Card Corners) ── */}
-          {[
-            { pos: 'bottom-[calc(100%-4px)] right-[calc(100%-4px)]', dotPos: '-top-1 -left-1', flip: '' },
-            { pos: 'bottom-[calc(100%-4px)] left-[calc(100%-4px)]', dotPos: '-top-1 -right-1', flip: '-scale-x-100' },
-            { pos: 'top-[calc(100%-4px)] right-[calc(100%-4px)]', dotPos: '-bottom-1 -left-1', flip: '-scale-y-100' },
-            { pos: 'top-[calc(100%-4px)] left-[calc(100%-4px)]', dotPos: '-bottom-1 -right-1', flip: '-scale-x-100 -scale-y-100' },
-          ].map((c, idx) => (
-            <React.Fragment key={idx}>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                className={`pointer-events-none hidden md:block absolute ${c.pos} ${c.flip} w-[50vw] h-[50vh] z-[1]`}
-              >
-                <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-                  <path
-                    d="M 0 0 L 68 68 L 100 100"
-                    stroke="#2563eb"
-                    strokeOpacity="0.6"
-                    strokeWidth="2.2"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  <path
-                    d="M 0 14 H 38 L 82 58 V 82 L 100 100"
-                    stroke="#f59e0b"
-                    strokeOpacity="0.7"
-                    strokeWidth="1.8"
-                    vectorEffect="non-scaling-stroke"
-                  />
+        {/* ── 4-Corner Converging Baba Roti Double-Line Circuit Traces (Exact Screen Corner -> Card Corner) ── */}
+        {traceGeo && traceGeo.vw >= 768 && (
+          <svg
+            aria-hidden="true"
+            viewBox={`0 0 ${traceGeo.vw} ${traceGeo.vh}`}
+            className="pointer-events-none fixed inset-0 h-screen w-screen hidden md:block z-[3]"
+          >
+            {[
+              { sx: 0, sy: 0, cx: traceGeo.left, cy: traceGeo.top },
+              { sx: traceGeo.vw, sy: 0, cx: traceGeo.right, cy: traceGeo.top },
+              { sx: 0, sy: traceGeo.vh, cx: traceGeo.left, cy: traceGeo.bottom },
+              { sx: traceGeo.vw, sy: traceGeo.vh, cx: traceGeo.right, cy: traceGeo.bottom },
+            ].map((pt, idx) => {
+              const dx = pt.cx - pt.sx;
+              const dy = pt.cy - pt.sy;
+              const b1x = pt.sx + dx * 0.42;
+              const b1y = pt.sy + dy * 0.24;
+              const b2x = pt.sx + dx * 0.80;
+              const b2y = pt.sy + dy * 0.68;
+              const g1x = pt.sx + dx * 0.22;
+              const g1y = pt.sy + dy * 0.48;
+              const g2x = pt.sx + dx * 0.66;
+              const g2y = pt.sy + dy * 0.86;
+              const bluePath = `M ${pt.sx} ${pt.sy} L ${b1x} ${b1y} L ${b2x} ${b2y} L ${pt.cx} ${pt.cy}`;
+              const goldPath = `M ${pt.sx} ${pt.sy} L ${g1x} ${g1y} L ${g2x} ${g2y} L ${pt.cx} ${pt.cy}`;
+              return (
+                <g key={idx} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                  {/* Blue Circuit Line */}
+                  <path d={bluePath} stroke="#2563eb" strokeOpacity="0.65" strokeWidth="2.2" />
+                  <circle cx={b1x} cy={b1y} r="3" fill="#2563eb" fillOpacity="0.75" />
+                  <circle cx={b2x} cy={b2y} r="2.5" fill="#2563eb" fillOpacity="0.75" />
+                  {/* Gold Circuit Line */}
+                  <path d={goldPath} stroke="#f59e0b" strokeOpacity="0.78" strokeWidth="2" />
+                  <circle cx={g1x} cy={g1y} r="3" fill="#f59e0b" fillOpacity="0.85" />
+                  <circle cx={g2x} cy={g2y} r="2.5" fill="#f59e0b" fillOpacity="0.85" />
+                  {/* Animated Pulse Travelling Corner -> Card */}
+                  <circle r="3" fill="#3b82f6" opacity="0.9">
+                    <animateMotion dur="3.4s" repeatCount="indefinite" path={bluePath} />
+                  </circle>
+                  <circle r="2.6" fill="#f59e0b" opacity="0.95">
+                    <animateMotion dur="3.4s" begin="0.8s" repeatCount="indefinite" path={goldPath} />
+                  </circle>
+                  {/* Card Corner Terminal Dot */}
+                  <circle cx={pt.cx} cy={pt.cy} r="5" fill="#2563eb" stroke="#f59e0b" strokeWidth="2" />
                 </g>
-              </svg>
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none hidden md:block absolute ${c.dotPos} h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-amber-400 shadow-sm z-[4]`}
-              />
-            </React.Fragment>
-          ))}
+              );
+            })}
+          </svg>
+        )}
 
-          <div className="login-root">
+        <div className="relative w-full max-w-[960px]">
+          <div ref={cardRef} className="login-root">
 
             {/* ════════════════════ LEFT — HERO ════════════════════ */}
             <section className="login-hero" aria-label="Application branding">
