@@ -57,7 +57,7 @@ function App() {
           >
             <Route path="/" element={<HomeRoute />} />
             <Route path="/dashboard" element={<HomeRoute />} />
-            <Route path="/information-portal" element={<InformationPortal />} />
+            <Route path="/information-portal" element={<ProtectedRoute navKey="informationPortal"><InformationPortal /></ProtectedRoute>} />
             <Route path="/pos" element={<ProtectedRoute module="subsystem" navKey="pos"><POS /></ProtectedRoute>} />
             <Route path="/captain-order" element={<ProtectedRoute module="subsystem" navKey="captainOrder"><CaptainOrder /></ProtectedRoute>} />
             <Route path="/cash-sales" element={<ProtectedRoute module="subsystem" navKey="cashSales" roles={['admin', 'manager', 'operation_manager', 'finance', 'supervisor', 'cashier', 'storekeeper', 'dev']}><CashSales /></ProtectedRoute>} />

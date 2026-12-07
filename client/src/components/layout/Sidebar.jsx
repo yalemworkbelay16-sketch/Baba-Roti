@@ -680,29 +680,31 @@ const Sidebar = ({
           )}
 
           {/* 1.5 Information Portal */}
-          <div
-            onMouseEnter={(e) =>
-              openFlyout(
-                {
-                  title: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal',
-                  icon: CampaignRoundedIcon,
-                  items: [{ to: '/information-portal', label: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal', icon: CampaignRoundedIcon }],
-                },
-                e
-              )
-            }
-            onMouseLeave={scheduleCloseFlyout}
-          >
-            <MenuLink
-              to="/information-portal"
-              label={isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal'}
-              subtitle={isAmharic ? 'ዕለታዊ ማስታወቂያዎች' : 'Daily notices & alerts'}
-              icon={CampaignRoundedIcon}
-              iconGradient="linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)"
-              collapsed={collapsed}
-              onClick={onClose}
-            />
-          </div>
+          {canSeeNav('informationPortal') && (
+            <div
+              onMouseEnter={(e) =>
+                openFlyout(
+                  {
+                    title: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal',
+                    icon: CampaignRoundedIcon,
+                    items: [{ to: '/information-portal', label: isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal', icon: CampaignRoundedIcon }],
+                  },
+                  e
+                )
+              }
+              onMouseLeave={scheduleCloseFlyout}
+            >
+              <MenuLink
+                to="/information-portal"
+                label={isAmharic ? 'የመረጃ ማዕከል' : 'Information Portal'}
+                subtitle={isAmharic ? 'ዕለታዊ ማስታወቂያዎች' : 'Daily notices & alerts'}
+                icon={CampaignRoundedIcon}
+                iconGradient="linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%)"
+                collapsed={collapsed}
+                onClick={onClose}
+              />
+            </div>
+          )}
 
           {/* 2. Subsystem (POS, Captain Order, Cash Sales) */}
           {canSeeNav('subsystem') && (
