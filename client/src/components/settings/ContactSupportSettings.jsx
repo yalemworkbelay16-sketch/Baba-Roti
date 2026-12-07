@@ -10,7 +10,7 @@ import {
   MessageSquare,
   Trash2,
   Search,
-  Save,
+  Send,
 } from 'lucide-react';
 import api from '../../api/axios';
 import Card from '../ui/Card';
@@ -49,11 +49,6 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
       const { data } = await api.get('/support');
       const list = Array.isArray(data?.tickets) ? data.tickets : [];
       setTickets(list);
-      const drafts = {};
-      list.forEach((t) => {
-        drafts[t._id] = t.adminReply || '';
-      });
-      setReplyDrafts(drafts);
       if (onOpenCountChange) {
         onOpenCountChange(data?.openCount ?? list.filter((t) => t.status === 'open').length);
       }
@@ -73,14 +68,16 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
     setTimeout(() => setToast(''), 3000);
   };
 
-  const handleUpdate = async (ticket, nextStatus) => {
+  const handleUpdate = async (ticket, nextStatus, clearDraft = false) => {
     setSavingId(ticket._id);
     setError('');
+    const draftText = (replyDrafts[ticket._id] || '').trim();
     try {
-      const { data } = await api.put(`/support/${ticket._id}`, {
-        status: nextStatus || ticket.status,
-        adminReply: replyDrafts[ticket._id] ?? ticket.adminReply ?? '',
-      });
+      const payload = { status: nextStatus || ticket.status };
+      if (draftText) {
+        payload.replyText = draftText;
+      }
+      const { data } = await api.put(`/support/${ticket._id}`, payload);
       const updated = data?.ticket || data;
       setTickets((prev) => {
         const next = prev.map((t) => (t._id === ticket._id ? updated : t));
@@ -89,7 +86,10 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
         }
         return next;
       });
-      showToast('Support ticket updated.');
+      if (clearDraft || draftText) {
+        setReplyDrafts((prev) => ({ ...prev, [ticket._id]: '' }));
+      }
+      showToast(draftText ? 'Reply sent to user chat!' : 'Support ticket updated.');
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update support ticket.');
     } finally {
@@ -143,9 +143,9 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
               <Headphones size={20} />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-ink-900">Contact Support Inbox</h2>
+              <h2 className="text-lg font-bold text-ink-900">Contact Support Chat Inbox</h2>
               <p className="text-sm text-ink-500">
-                Questions and support requests submitted from the Login page Contact Support form.
+                Replies sent here appear live in the sender&apos;s Login page <strong>Contact Support → My Chat &amp; Replies</strong> window (and via Telegram if registered).
               </p>
             </div>
           </div>
@@ -228,6 +228,14 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
               const meta = STATUS_META[ticket.status] || STATUS_META.open;
               const isSaving = savingId === ticket._id;
               const isDeleting = deletingId === ticket._id;
+              const messages = Array.isArray(ticket.messages) && ticket.messages.length > 0
+                ? ticket.messages
+                : [
+                    { sender: 'user', senderName: ticket.name, text: ticket.question, createdAt: ticket.createdAt },
+                    ...(ticket.adminReply
+                      ? [{ sender: 'admin', senderName: ticket.resolvedByName || 'Support Team', text: ticket.adminReply, createdAt: ticket.resolvedAt || ticket.updatedAt }]
+                      : []),
+                  ];
 
               return (
                 <div
@@ -251,12 +259,14 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
                         >
                           <Phone size={12} /> {ticket.phone}
                         </a>
-                        <a
-                          href={`mailto:${ticket.email}`}
-                          className="inline-flex items-center gap-1 hover:text-blue-600 font-medium"
-                        >
-                          <Mail size={12} /> {ticket.email}
-                        </a>
+                        {ticket.email && (
+                          <a
+                            href={`mailto:${ticket.email}`}
+                            className="inline-flex items-center gap-1 hover:text-blue-600 font-medium"
+                          >
+                            <Mail size={12} /> {ticket.email}
+                          </a>
+                        )}
                         <span className="inline-flex items-center gap-1">
                           <Clock size={12} />{' '}
                           {ticket.createdAt ? new Date(ticket.createdAt).toLocaleString() : 'Just now'}
@@ -275,28 +285,78 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
                     </button>
                   </div>
 
-                  <div className="rounded-lg bg-ink-50 border border-ink-100 p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-400 mb-1">
-                      <MessageSquare size={12} /> Question / Issue
+                  {/* Chat Thread */}
+                  <div className="rounded-xl bg-ink-50 border border-ink-100 p-3 space-y-2.5 max-h-64 overflow-y-auto">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-400">
+                      <MessageSquare size={12} /> Support Conversation
                     </div>
-                    <p className="text-sm text-ink-800 whitespace-pre-wrap leading-relaxed">
-                      {ticket.question}
-                    </p>
+                    {messages.map((m, idx) => {
+                      const isAdmin = m.sender === 'admin';
+                      return (
+                        <div
+                          key={m._id || idx}
+                          className={`flex ${isAdmin ? 'justify-end' : 'justify-start'}`}
+                        >
+                          <div
+                            className={`max-w-[85%] rounded-xl px-3.5 py-2 text-sm shadow-sm ${
+                              isAdmin
+                                ? 'bg-blue-600 text-white rounded-br-sm'
+                                : 'bg-white text-ink-800 border border-ink-200 rounded-bl-sm'
+                            }`}
+                          >
+                            <div
+                              className={`text-[11px] font-bold mb-0.5 ${
+                                isAdmin ? 'text-blue-100' : 'text-ink-500'
+                              }`}
+                            >
+                              {isAdmin ? `${m.senderName || 'Support Team'} (You)` : m.senderName || ticket.name}
+                            </div>
+                            <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                            {m.createdAt && (
+                              <div
+                                className={`text-[10px] mt-1 text-right ${
+                                  isAdmin ? 'text-blue-100/80' : 'text-ink-400'
+                                }`}
+                              >
+                                {new Date(m.createdAt).toLocaleString()}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
+                  {/* Reply Input & Status Actions */}
                   <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-ink-600">
-                      Admin / Tech Notes &amp; Reply
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={replyDrafts[ticket._id] ?? ''}
-                      onChange={(e) =>
-                        setReplyDrafts((prev) => ({ ...prev, [ticket._id]: e.target.value }))
-                      }
-                      placeholder="Write internal resolution notes or reply sent to user..."
-                      className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-                    />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={replyDrafts[ticket._id] ?? ''}
+                        onChange={(e) =>
+                          setReplyDrafts((prev) => ({ ...prev, [ticket._id]: e.target.value }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (replyDrafts[ticket._id] || '').trim()) {
+                            e.preventDefault();
+                            handleUpdate(ticket, ticket.status === 'open' ? 'in_progress' : ticket.status, true);
+                          }
+                        }}
+                        placeholder="Type a reply to send to the user's support chat..."
+                        className="flex-1 rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                      />
+                      <Button
+                        type="button"
+                        disabled={isSaving || !(replyDrafts[ticket._id] || '').trim()}
+                        onClick={() =>
+                          handleUpdate(ticket, ticket.status === 'open' ? 'in_progress' : ticket.status, true)
+                        }
+                      >
+                        <Send size={14} />
+                        Send Reply
+                      </Button>
+                    </div>
+
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-xs text-ink-400">
                         {ticket.status === 'resolved' && ticket.resolvedByName && (
@@ -310,15 +370,6 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={isSaving}
-                          onClick={() => handleUpdate(ticket, ticket.status)}
-                        >
-                          <Save size={13} />
-                          Save Note
-                        </Button>
                         {ticket.status !== 'in_progress' && (
                           <button
                             type="button"
@@ -333,7 +384,7 @@ export default function ContactSupportSettings({ onOpenCountChange }) {
                           <button
                             type="button"
                             disabled={isSaving}
-                            onClick={() => handleUpdate(ticket, 'resolved')}
+                            onClick={() => handleUpdate(ticket, 'resolved', true)}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition"
                           >
                             Mark Resolved

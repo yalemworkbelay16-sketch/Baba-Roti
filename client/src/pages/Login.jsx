@@ -1,6 +1,6 @@
-import React, { useState, useRef, useLayoutEffect } from 'react';
+import React, { useState, useRef, useLayoutEffect, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck, Headphones, X, CheckCircle2, Mail, User, MessageSquare } from 'lucide-react';
+import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck, Headphones, X, CheckCircle2, Mail, User, MessageSquare, Send, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import { BabaRotiIcon } from '../components/ui/BabaRotiLogo';
@@ -208,10 +208,61 @@ export default function Login() {
   };
 
   const [supportOpen, setSupportOpen] = useState(false);
+  const [supportTab, setSupportTab] = useState('new'); // 'new' | 'chat'
   const [supportForm, setSupportForm] = useState({ name: '', phone: '', email: '', question: '' });
   const [supportLoading, setSupportLoading] = useState(false);
   const [supportError, setSupportError] = useState('');
   const [supportSuccess, setSupportSuccess] = useState('');
+  const [chatContact, setChatContact] = useState(() => {
+    try { return localStorage.getItem('baba_roti_support_contact') || ''; } catch (_) { return ''; }
+  });
+  const [chatTickets, setChatTickets] = useState([]);
+  const [activeTicketId, setActiveTicketId] = useState(null);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
+  const [chatReplyText, setChatReplyText] = useState('');
+  const [chatSending, setChatSending] = useState(false);
+  const chatEndRef = useRef(null);
+
+  const loadSupportChat = async (contactOverride, silent = false) => {
+    const contactVal = String(contactOverride ?? chatContact).trim();
+    if (!contactVal) {
+      setChatError('Enter the phone number or email you used to submit your request.');
+      return;
+    }
+    if (!silent) setChatLoading(true);
+    setChatError('');
+    try {
+      const { data } = await api.get(`/support/lookup?contact=${encodeURIComponent(contactVal)}`);
+      const list = Array.isArray(data?.tickets) ? data.tickets : [];
+      setChatTickets(list);
+      try { localStorage.setItem('baba_roti_support_contact', contactVal); } catch (_) {}
+      if (list.length > 0 && (!activeTicketId || !list.some((t) => t._id === activeTicketId))) {
+        setActiveTicketId(list[0]._id);
+      }
+      if (list.length === 0 && !silent) {
+        setChatError('No support requests found for that phone or email.');
+      }
+    } catch (err) {
+      if (!silent) setChatError(err.response?.data?.message || 'Could not load your support chat.');
+    } finally {
+      if (!silent) setChatLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!supportOpen || supportTab !== 'chat' || !chatContact.trim()) return;
+    loadSupportChat(chatContact, true);
+    const timer = setInterval(() => loadSupportChat(chatContact, true), 8000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supportOpen, supportTab]);
+
+  useEffect(() => {
+    if (supportOpen && supportTab === 'chat') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatTickets, activeTicketId, supportOpen, supportTab]);
 
   const handleSupportSubmit = async (e) => {
     e.preventDefault();
@@ -224,12 +275,44 @@ export default function Login() {
     setSupportLoading(true);
     try {
       const { data } = await api.post('/support', supportForm);
-      setSupportSuccess(data?.message || 'Your support request has been submitted. Our team will reach out shortly.');
+      const created = data?.ticket;
+      const savedContact = supportForm.phone.trim() || supportForm.email.trim();
+      setChatContact(savedContact);
+      try { localStorage.setItem('baba_roti_support_contact', savedContact); } catch (_) {}
+      if (created) {
+        setChatTickets((prev) => [created, ...prev.filter((t) => t._id !== created._id)]);
+        setActiveTicketId(created._id);
+      }
       setSupportForm({ name: '', phone: '', email: '', question: '' });
+      setSupportSuccess(data?.message || 'Your question has been sent!');
+      setSupportTab('chat');
     } catch (err) {
       setSupportError(err.response?.data?.message || 'Could not submit your request. Please try again.');
     } finally {
       setSupportLoading(false);
+    }
+  };
+
+  const handleChatReply = async (e) => {
+    e.preventDefault();
+    const activeTicket = chatTickets.find((t) => t._id === activeTicketId);
+    const text = chatReplyText.trim();
+    if (!activeTicket || !text) return;
+    setChatSending(true);
+    setChatError('');
+    try {
+      const { data } = await api.post(`/support/${activeTicket._id}/reply`, {
+        contact: chatContact || activeTicket.phone || activeTicket.email,
+        text,
+      });
+      if (data?.ticket) {
+        setChatTickets((prev) => prev.map((t) => (t._id === activeTicket._id ? data.ticket : t)));
+      }
+      setChatReplyText('');
+    } catch (err) {
+      setChatError(err.response?.data?.message || 'Could not send message.');
+    } finally {
+      setChatSending(false);
     }
   };
 
@@ -1199,147 +1282,149 @@ export default function Login() {
         </div>
       </div>
 
-      {supportOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="support-modal-title"
-          onClick={() => !supportLoading && setSupportOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(15, 23, 42, 0.55)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem',
-            fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-          }}
-        >
+      {supportOpen && (() => {
+        const activeTicket = chatTickets.find((t) => t._id === activeTicketId) || chatTickets[0] || null;
+        const statusStyles = {
+          open: { bg: '#fef3c7', color: '#92400e', label: 'Open' },
+          in_progress: { bg: '#dbeafe', color: '#1e40af', label: 'In Progress' },
+          resolved: { bg: '#d1fae5', color: '#065f46', label: 'Resolved' },
+        };
+        const activeMeta = activeTicket ? (statusStyles[activeTicket.status] || statusStyles.open) : null;
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="support-modal-title"
+            onClick={() => !supportLoading && setSupportOpen(false)}
             style={{
-              width: '100%',
-              maxWidth: '460px',
-              background: '#ffffff',
-              borderRadius: '18px',
-              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
-              border: '1px solid #e2e8f0',
-              overflow: 'hidden',
+              position: 'fixed',
+              inset: 0,
+              zIndex: 9999,
+              background: 'rgba(15, 23, 42, 0.55)',
+              backdropFilter: 'blur(4px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+              fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
             }}
           >
             <div
+              onClick={(e) => e.stopPropagation()}
               style={{
-                background: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
-                color: '#ffffff',
-                padding: '1.15rem 1.35rem',
+                width: '100%',
+                maxWidth: '490px',
+                maxHeight: '90dvh',
+                background: '#ffffff',
+                borderRadius: '18px',
+                boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+                border: '1px solid #e2e8f0',
+                overflow: 'hidden',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
+                flexDirection: 'column',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                <div
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '10px',
-                    background: 'rgba(255,255,255,0.16)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Headphones size={18} />
-                </div>
-                <div>
-                  <h2 id="support-modal-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
-                    Contact Support
-                  </h2>
-                  <p style={{ margin: 0, fontSize: '0.75rem', opacity: 0.85 }}>
-                    Send your question to Baba Roti Café Admin &amp; Tech Support
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close contact support"
-                onClick={() => !supportLoading && setSupportOpen(false)}
+              {/* Header */}
+              <div
                 style={{
-                  background: 'rgba(255,255,255,0.15)',
-                  border: 'none',
+                  background: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
                   color: '#ffffff',
-                  width: '30px',
-                  height: '30px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
+                  padding: '1rem 1.25rem 0.75rem',
                 }}
               >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSupportSubmit} style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              {supportSuccess ? (
-                <div
-                  style={{
-                    background: '#ecfdf5',
-                    border: '1px solid #a7f3d0',
-                    borderRadius: '12px',
-                    padding: '1rem',
-                    color: '#065f46',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.6rem',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, fontSize: '0.92rem' }}>
-                    <CheckCircle2 size={18} /> Request Sent!
-                  </div>
-                  <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.45 }}>{supportSuccess}</p>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.35rem' }}>
-                    <button
-                      type="button"
-                      onClick={() => setSupportSuccess('')}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <div
                       style={{
-                        background: '#ffffff',
-                        border: '1px solid #6ee7b7',
-                        color: '#047857',
-                        borderRadius: '8px',
-                        padding: '0.45rem 0.85rem',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '10px',
+                        background: 'rgba(255,255,255,0.16)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                     >
-                      Send another
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSupportOpen(false)}
-                      style={{
-                        background: '#059669',
-                        border: 'none',
-                        color: '#ffffff',
-                        borderRadius: '8px',
-                        padding: '0.45rem 0.95rem',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Done
-                    </button>
+                      <Headphones size={18} />
+                    </div>
+                    <div>
+                      <h2 id="support-modal-title" style={{ margin: 0, fontSize: '1.02rem', fontWeight: 700 }}>
+                        Baba Roti Support Chat
+                      </h2>
+                      <p style={{ margin: 0, fontSize: '0.73rem', opacity: 0.85 }}>
+                        Ask a question or view live replies from our team
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-label="Close contact support"
+                    onClick={() => !supportLoading && setSupportOpen(false)}
+                    style={{
+                      background: 'rgba(255,255,255,0.15)',
+                      border: 'none',
+                      color: '#ffffff',
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
                 </div>
-              ) : (
-                <>
+
+                {/* Tabs */}
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.85rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSupportTab('new')}
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '9px',
+                      border: 'none',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: supportTab === 'new' ? '#ffffff' : 'rgba(255,255,255,0.15)',
+                      color: supportTab === 'new' ? '#1d4ed8' : '#ffffff',
+                    }}
+                  >
+                    New Question
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupportTab('chat');
+                      if (chatContact.trim()) loadSupportChat(chatContact, true);
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '9px',
+                      border: 'none',
+                      fontSize: '0.8rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: supportTab === 'chat' ? '#ffffff' : 'rgba(255,255,255,0.15)',
+                      color: supportTab === 'chat' ? '#1d4ed8' : '#ffffff',
+                    }}
+                  >
+                    My Chat &amp; Replies
+                  </button>
+                </div>
+              </div>
+
+              {supportTab === 'new' ? (
+                <form
+                  onSubmit={handleSupportSubmit}
+                  style={{ padding: '1.15rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.85rem', overflowY: 'auto' }}
+                >
                   {supportError && (
                     <div
                       style={{
@@ -1371,7 +1456,7 @@ export default function Login() {
                         style={{
                           width: '100%',
                           boxSizing: 'border-box',
-                          padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                          padding: '0.6rem 0.85rem 0.6rem 2.25rem',
                           borderRadius: '10px',
                           border: '1px solid #cbd5e1',
                           fontSize: '0.88rem',
@@ -1398,7 +1483,7 @@ export default function Login() {
                           style={{
                             width: '100%',
                             boxSizing: 'border-box',
-                            padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                            padding: '0.6rem 0.85rem 0.6rem 2.25rem',
                             borderRadius: '10px',
                             border: '1px solid #cbd5e1',
                             fontSize: '0.88rem',
@@ -1424,7 +1509,7 @@ export default function Login() {
                           style={{
                             width: '100%',
                             boxSizing: 'border-box',
-                            padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                            padding: '0.6rem 0.85rem 0.6rem 2.25rem',
                             borderRadius: '10px',
                             border: '1px solid #cbd5e1',
                             fontSize: '0.88rem',
@@ -1444,14 +1529,14 @@ export default function Login() {
                       <MessageSquare size={15} style={{ position: 'absolute', left: '12px', top: '12px', color: '#94a3b8' }} />
                       <textarea
                         required
-                        rows={4}
+                        rows={3}
                         value={supportForm.question}
                         onChange={(e) => setSupportForm((f) => ({ ...f, question: e.target.value }))}
                         placeholder="Describe your issue or question (e.g. cannot receive OTP, account locked, access request)..."
                         style={{
                           width: '100%',
                           boxSizing: 'border-box',
-                          padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                          padding: '0.6rem 0.85rem 0.6rem 2.25rem',
                           borderRadius: '10px',
                           border: '1px solid #cbd5e1',
                           fontSize: '0.88rem',
@@ -1464,7 +1549,7 @@ export default function Login() {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.15rem' }}>
                     <button
                       type="button"
                       disabled={supportLoading}
@@ -1474,8 +1559,8 @@ export default function Login() {
                         border: '1px solid #e2e8f0',
                         color: '#475569',
                         borderRadius: '10px',
-                        padding: '0.6rem 1rem',
-                        fontSize: '0.86rem',
+                        padding: '0.58rem 1rem',
+                        fontSize: '0.85rem',
                         fontWeight: 600,
                         cursor: 'pointer',
                       }}
@@ -1490,8 +1575,8 @@ export default function Login() {
                         border: 'none',
                         color: '#ffffff',
                         borderRadius: '10px',
-                        padding: '0.6rem 1.2rem',
-                        fontSize: '0.86rem',
+                        padding: '0.58rem 1.15rem',
+                        fontSize: '0.85rem',
                         fontWeight: 600,
                         cursor: supportLoading ? 'not-allowed' : 'pointer',
                         opacity: supportLoading ? 0.75 : 1,
@@ -1500,16 +1585,246 @@ export default function Login() {
                         gap: '0.4rem',
                       }}
                     >
-                      {supportLoading ? 'Submitting…' : 'Submit Request'}
+                      {supportLoading ? 'Sending…' : 'Start Support Chat'}
                       {!supportLoading && <ArrowRight size={15} />}
                     </button>
                   </div>
-                </>
+                </form>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', height: '440px', maxHeight: '72dvh' }}>
+                  {/* Lookup bar */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      loadSupportChat();
+                    }}
+                    style={{
+                      padding: '0.75rem 1rem',
+                      borderBottom: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      display: 'flex',
+                      gap: '0.5rem',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <div style={{ position: 'relative', flex: 1 }}>
+                      <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                      <input
+                        type="text"
+                        value={chatContact}
+                        onChange={(e) => setChatContact(e.target.value)}
+                        placeholder="Phone number or email..."
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '0.46rem 0.7rem 0.46rem 2rem',
+                          borderRadius: '9px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '0.82rem',
+                          outline: 'none',
+                          background: '#ffffff',
+                          color: '#0f172a',
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={chatLoading}
+                      style={{
+                        background: '#1d4ed8',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '9px',
+                        padding: '0.48rem 0.85rem',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {chatLoading ? 'Checking…' : 'Check Replies'}
+                    </button>
+                    {activeTicket && (
+                      <button
+                        type="button"
+                        title="Refresh chat"
+                        onClick={() => loadSupportChat(chatContact)}
+                        style={{
+                          background: '#ffffff',
+                          color: '#475569',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '9px',
+                          padding: '0.45rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <RefreshCw size={14} />
+                      </button>
+                    )}
+                  </form>
+
+                  {/* Ticket selector if multiple */}
+                  {chatTickets.length > 1 && (
+                    <div style={{ padding: '0.45rem 1rem', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '0.4rem', overflowX: 'auto', background: '#ffffff' }}>
+                      {chatTickets.map((t, idx) => (
+                        <button
+                          key={t._id}
+                          type="button"
+                          onClick={() => setActiveTicketId(t._id)}
+                          style={{
+                            padding: '0.28rem 0.65rem',
+                            borderRadius: '999px',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
+                            border: t._id === activeTicket?._id ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                            background: t._id === activeTicket?._id ? '#eff6ff' : '#ffffff',
+                            color: t._id === activeTicket?._id ? '#1d4ed8' : '#475569',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          Ticket #{chatTickets.length - idx} · {t.status === 'resolved' ? 'Resolved' : t.status === 'in_progress' ? 'In Progress' : 'Open'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Chat messages area */}
+                  <div style={{ flex: 1, overflowY: 'auto', padding: '0.9rem 1rem', background: '#f1f5f9', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                    {supportSuccess && (
+                      <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', borderRadius: '10px', padding: '0.55rem 0.75rem', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <CheckCircle2 size={15} /> {supportSuccess}
+                      </div>
+                    )}
+                    {chatError && (
+                      <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '10px', padding: '0.55rem 0.75rem', fontSize: '0.78rem' }}>
+                        {chatError}
+                      </div>
+                    )}
+
+                    {!activeTicket ? (
+                      <div style={{ margin: 'auto', textAlign: 'center', color: '#64748b', fontSize: '0.84rem', padding: '1.5rem 1rem' }}>
+                        <Headphones size={28} style={{ color: '#94a3b8', marginBottom: '0.5rem' }} />
+                        <p style={{ margin: '0 0 0.35rem', fontWeight: 600, color: '#334155' }}>
+                          View Support Replies
+                        </p>
+                        <p style={{ margin: 0, fontSize: '0.78rem' }}>
+                          Enter the phone number or email you used to submit your question above, then click <strong>Check Replies</strong>.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Status banner */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.72rem', color: '#475569', padding: '0 0.15rem' }}>
+                          <span>Ticket for <strong>{activeTicket.name}</strong></span>
+                          {activeMeta && (
+                            <span style={{ background: activeMeta.bg, color: activeMeta.color, padding: '0.18rem 0.55rem', borderRadius: '999px', fontWeight: 700 }}>
+                              {activeMeta.label}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Welcome bot bubble */}
+                        <div style={{ alignSelf: 'flex-start', maxWidth: '85%', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px 12px 12px 4px', padding: '0.55rem 0.8rem', fontSize: '0.8rem', color: '#334155' }}>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#1d4ed8', marginBottom: '0.2rem' }}>
+                            Baba Roti Assistant
+                          </div>
+                          Your request has been received. Our Admin &amp; Tech team replies here in real time.
+                        </div>
+
+                        {(activeTicket.messages || []).map((m, idx) => {
+                          const isUser = m.sender === 'user';
+                          return (
+                            <div
+                              key={m._id || idx}
+                              style={{
+                                alignSelf: isUser ? 'flex-end' : 'flex-start',
+                                maxWidth: '85%',
+                                background: isUser ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)' : '#ffffff',
+                                color: isUser ? '#ffffff' : '#0f172a',
+                                border: isUser ? 'none' : '1px solid #cbd5e1',
+                                borderRadius: isUser ? '12px 12px 4px 12px' : '12px 12px 12px 4px',
+                                padding: '0.6rem 0.85rem',
+                                boxShadow: '0 1px 2px rgba(15,23,42,0.06)',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.68rem', fontWeight: 700, opacity: isUser ? 0.85 : 1, color: isUser ? '#dbeafe' : '#059669', marginBottom: '0.2rem' }}>
+                                {isUser ? (m.senderName || 'You') : `${m.senderName || 'Support Team'} (Support)`}
+                              </div>
+                              <div style={{ fontSize: '0.84rem', whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
+                                {m.text}
+                              </div>
+                              <div style={{ fontSize: '0.65rem', opacity: 0.7, marginTop: '0.25rem', textAlign: 'right' }}>
+                                {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        <div ref={chatEndRef} />
+                      </>
+                    )}
+                  </div>
+
+                  {/* Reply bar */}
+                  {activeTicket && (
+                    <form
+                      onSubmit={handleChatReply}
+                      style={{
+                        padding: '0.65rem 0.85rem',
+                        borderTop: '1px solid #e2e8f0',
+                        background: '#ffffff',
+                        display: 'flex',
+                        gap: '0.5rem',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={chatReplyText}
+                        onChange={(e) => setChatReplyText(e.target.value)}
+                        placeholder="Write a follow-up message..."
+                        disabled={chatSending}
+                        style={{
+                          flex: 1,
+                          padding: '0.55rem 0.8rem',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '0.84rem',
+                          outline: 'none',
+                          color: '#0f172a',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={chatSending || !chatReplyText.trim()}
+                        style={{
+                          background: '#1d4ed8',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '10px',
+                          padding: '0.55rem 0.85rem',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          cursor: chatSending || !chatReplyText.trim() ? 'not-allowed' : 'pointer',
+                          opacity: chatSending || !chatReplyText.trim() ? 0.6 : 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                        }}
+                      >
+                        <Send size={14} /> Send
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
-            </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 }
