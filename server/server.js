@@ -159,6 +159,7 @@ app.use('/api/stock-requests', require('./routes/stockRequestRoutes'));
 app.use('/api/activity-log', require('./routes/activityLogRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/announcements', require('./routes/announcementRoutes'));
+app.use('/api/support', require('./routes/supportRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/pos', require('./routes/posRoutes'));
 app.use('/api/production', require('./routes/productionRoutes'));

@@ -43,9 +43,11 @@ import {
   Boxes,
   Sun,
   Moon,
+  Headphones,
 } from 'lucide-react';
 import DigitalMenuSettings from '../components/settings/DigitalMenuSettings';
 import StationSettings from '../components/settings/StationSettings';
+import ContactSupportSettings from '../components/settings/ContactSupportSettings';
 import api from '../api/axios';
 import posPrint from '../utils/posPrint';
 import { checkLocalBridge, checkRelayStatus, pingPrinter as dispatcherPing, printTestPage as dispatcherTestPage } from '../utils/localPrintDispatcher';
@@ -452,6 +454,20 @@ export default function Settings() {
   const [weeklyDigestIncludePerformers, setWeeklyDigestIncludePerformers] = useState(true);
   const [weeklyDigestPosting, setWeeklyDigestPosting] = useState(false);
   const [weeklyDigestMsg, setWeeklyDigestMsg] = useState('');
+
+  // Contact Support open count badge
+  const [supportOpenCount, setSupportOpenCount] = useState(0);
+  useEffect(() => {
+    if (user?.role === 'admin' || user?.role === 'dev') {
+      api.get('/support')
+        .then((res) => {
+          if (typeof res.data?.openCount === 'number') {
+            setSupportOpenCount(res.data.openCount);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.role]);
 
   // Operational processes monitored by Telegram bot
   const OPERATIONAL_PROCESSES = [
@@ -1352,6 +1368,23 @@ export default function Settings() {
               }`}
           >
             <Send size={16} /> Telegram Subscribers
+          </button>
+        )}
+
+        {(user?.role === 'admin' || user?.role === 'dev') && (
+          <button
+            onClick={() => setTab('support')}
+            className={`flex items-center gap-2 border-b-2 px-3.5 py-3 text-sm font-semibold transition whitespace-nowrap ${currentTab === 'support'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-ink-400 hover:text-ink-700'
+              }`}
+          >
+            <Headphones size={16} /> Contact Support
+            {supportOpenCount > 0 && (
+              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+                {supportOpenCount}
+              </span>
+            )}
           </button>
         )}
 
@@ -5424,6 +5457,10 @@ export default function Settings() {
       {currentTab === 'digitalMenu' && <DigitalMenuSettings />}
 
       {currentTab === 'stations' && <StationSettings />}
+
+      {currentTab === 'support' && (user?.role === 'admin' || user?.role === 'dev') && (
+        <ContactSupportSettings onOpenCountChange={setSupportOpenCount} />
+      )}
 
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useLayoutEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Phone, ArrowRight, UtensilsCrossed, PackageCheck, ShieldCheck, Headphones, X, CheckCircle2, Mail, User, MessageSquare } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import { BabaRotiIcon } from '../components/ui/BabaRotiLogo';
@@ -205,6 +205,32 @@ export default function Login() {
     setServerError('');
     setTouched({ email: false, password: false });
     setTimeout(() => passwordRef.current?.focus(), 0);
+  };
+
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportForm, setSupportForm] = useState({ name: '', phone: '', email: '', question: '' });
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [supportError, setSupportError] = useState('');
+  const [supportSuccess, setSupportSuccess] = useState('');
+
+  const handleSupportSubmit = async (e) => {
+    e.preventDefault();
+    setSupportError('');
+    setSupportSuccess('');
+    if (!supportForm.name.trim() || !supportForm.phone.trim() || !supportForm.email.trim() || !supportForm.question.trim()) {
+      setSupportError('Please fill in your name, phone number, email, and question.');
+      return;
+    }
+    setSupportLoading(true);
+    try {
+      const { data } = await api.post('/support', supportForm);
+      setSupportSuccess(data?.message || 'Your support request has been submitted. Our team will reach out shortly.');
+      setSupportForm({ name: '', phone: '', email: '', question: '' });
+    } catch (err) {
+      setSupportError(err.response?.data?.message || 'Could not submit your request. Please try again.');
+    } finally {
+      setSupportLoading(false);
+    }
   };
 
   const cardRef = useRef(null);
@@ -1152,12 +1178,18 @@ export default function Login() {
                   <span>Developed By <span className="login-footer__name">Novatrix Tech Teams</span></span>
                 </div>
                 <div className="login-footer__bottom">
-                  <a
-                    href="mailto:support@Baba Roti  Café.com"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupportOpen(true);
+                      setSupportError('');
+                      setSupportSuccess('');
+                    }}
                     className="login-footer__support"
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                   >
                     Contact support
-                  </a>
+                  </button>
                   <span className="login-footer__auth">Authorized access only</span>
                 </div>
               </footer>
@@ -1166,6 +1198,318 @@ export default function Login() {
           </div>
         </div>
       </div>
+
+      {supportOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="support-modal-title"
+          onClick={() => !supportLoading && setSupportOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              background: '#ffffff',
+              borderRadius: '18px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
+                color: '#ffffff',
+                padding: '1.15rem 1.35rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <div
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    background: 'rgba(255,255,255,0.16)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Headphones size={18} />
+                </div>
+                <div>
+                  <h2 id="support-modal-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>
+                    Contact Support
+                  </h2>
+                  <p style={{ margin: 0, fontSize: '0.75rem', opacity: 0.85 }}>
+                    Send your question to Baba Roti Café Admin &amp; Tech Support
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close contact support"
+                onClick={() => !supportLoading && setSupportOpen(false)}
+                style={{
+                  background: 'rgba(255,255,255,0.15)',
+                  border: 'none',
+                  color: '#ffffff',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSupportSubmit} style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {supportSuccess ? (
+                <div
+                  style={{
+                    background: '#ecfdf5',
+                    border: '1px solid #a7f3d0',
+                    borderRadius: '12px',
+                    padding: '1rem',
+                    color: '#065f46',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.6rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, fontSize: '0.92rem' }}>
+                    <CheckCircle2 size={18} /> Request Sent!
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.45 }}>{supportSuccess}</p>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.35rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setSupportSuccess('')}
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid #6ee7b7',
+                        color: '#047857',
+                        borderRadius: '8px',
+                        padding: '0.45rem 0.85rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Send another
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSupportOpen(false)}
+                      style={{
+                        background: '#059669',
+                        border: 'none',
+                        color: '#ffffff',
+                        borderRadius: '8px',
+                        padding: '0.45rem 0.95rem',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {supportError && (
+                    <div
+                      style={{
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        color: '#b91c1c',
+                        borderRadius: '10px',
+                        padding: '0.65rem 0.85rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 500,
+                      }}
+                    >
+                      {supportError}
+                    </div>
+                  )}
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                      Full Name *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <User size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                      <input
+                        type="text"
+                        required
+                        value={supportForm.name}
+                        onChange={(e) => setSupportForm((f) => ({ ...f, name: e.target.value }))}
+                        placeholder="e.g. Abebe Bikila"
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '0.88rem',
+                          outline: 'none',
+                          color: '#0f172a',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                        Phone Number *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <Phone size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                        <input
+                          type="tel"
+                          required
+                          value={supportForm.phone}
+                          onChange={(e) => setSupportForm((f) => ({ ...f, phone: e.target.value }))}
+                          placeholder="0911xxxxxx"
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                            borderRadius: '10px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '0.88rem',
+                            outline: 'none',
+                            color: '#0f172a',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                        Email Address *
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <Mail size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                        <input
+                          type="email"
+                          required
+                          value={supportForm.email}
+                          onChange={(e) => setSupportForm((f) => ({ ...f, email: e.target.value }))}
+                          placeholder="you@example.com"
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                            borderRadius: '10px',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '0.88rem',
+                            outline: 'none',
+                            color: '#0f172a',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#334155', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                      Your Question / Issue *
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <MessageSquare size={15} style={{ position: 'absolute', left: '12px', top: '12px', color: '#94a3b8' }} />
+                      <textarea
+                        required
+                        rows={4}
+                        value={supportForm.question}
+                        onChange={(e) => setSupportForm((f) => ({ ...f, question: e.target.value }))}
+                        placeholder="Describe your issue or question (e.g. cannot receive OTP, account locked, access request)..."
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '0.62rem 0.85rem 0.62rem 2.25rem',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '0.88rem',
+                          outline: 'none',
+                          resize: 'vertical',
+                          color: '#0f172a',
+                          fontFamily: 'inherit',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.25rem' }}>
+                    <button
+                      type="button"
+                      disabled={supportLoading}
+                      onClick={() => setSupportOpen(false)}
+                      style={{
+                        background: '#f1f5f9',
+                        border: '1px solid #e2e8f0',
+                        color: '#475569',
+                        borderRadius: '10px',
+                        padding: '0.6rem 1rem',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={supportLoading}
+                      style={{
+                        background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                        border: 'none',
+                        color: '#ffffff',
+                        borderRadius: '10px',
+                        padding: '0.6rem 1.2rem',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        cursor: supportLoading ? 'not-allowed' : 'pointer',
+                        opacity: supportLoading ? 0.75 : 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      {supportLoading ? 'Submitting…' : 'Submit Request'}
+                      {!supportLoading && <ArrowRight size={15} />}
+                    </button>
+                  </div>
+                </>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }
