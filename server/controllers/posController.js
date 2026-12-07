@@ -370,15 +370,15 @@ const createOrder = asyncHandler(async (req, res) => {
     }
   }
 
-  // Optional Telegram notification
-  if (tg && typeof tg.sendNotification === 'function') {
+  // Telegram notification strictly for Fuad, Hashim, and Dev
+  if (tg && typeof tg.notifyPosOrder === 'function') {
     try {
-      const summaryMsg = `🧾 <b>POS Order #${orderNo}</b>\n` +
+      const summaryMsg = `🧾 <b>Baba P Order #${orderNo}</b>\n` +
         `👤 Cashier: ${order.cashierName}\n` +
         `🍴 Type: ${orderType} | Table: ${tableNo || 'N/A'}\n` +
         `💰 Total: ETB ${grandTotal.toFixed(2)} (${paymentMethod})\n` +
         `📦 Items: ${processedItems.map(i => `${i.productName} x${i.quantity}`).join(', ')}`;
-      tg.sendNotification(summaryMsg, { processKey: 'posOrders', waiterUserId: order.cashier || req.user?._id });
+      tg.notifyPosOrder(summaryMsg);
     } catch (_) { /* ignore notification errors */ }
   }
 

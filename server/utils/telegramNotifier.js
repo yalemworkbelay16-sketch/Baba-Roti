@@ -1465,6 +1465,59 @@ function notifySalesImported(record, summary, user) {
   })();
 }
 
+/**
+ * Send Baba P Order (POS) Telegram notification strictly to Fuad, Hashim, and Dev only.
+ */
+function notifyPosOrder(msg) {
+  if (!BOT_TOKEN || BOT_TOKEN === 'your_bot_token_here' || !msg) return;
+  (async () => {
+    try {
+      const setting = await Setting.findOne().select('telegramNotifications telegramSubscribers').lean();
+      if (setting?.telegramNotifications?.enabled === false) return;
+      if (setting?.telegramNotifications?.processes?.posOrders === false) return;
+
+      const User = require('../models/User');
+      const targetIds = new Set();
+
+      const execUsers = await User.find({
+        isActive: { $ne: false },
+        $or: [
+          { role: 'dev' },
+          { name: /hashim|fuad/i },
+        ],
+      }).select('telegramChatId').lean();
+
+      for (const u of execUsers) {
+        const cId = cleanChatId(u.telegramChatId);
+        if (cId && !permanentlySuppressedChats.has(cId)) targetIds.add(cId);
+      }
+
+      if (Array.isArray(setting?.telegramSubscribers)) {
+        for (const sub of setting.telegramSubscribers) {
+          if (sub?.active === false) continue;
+          if (/hashim|fuad/i.test(String(sub?.name || ''))) {
+            const cId = cleanChatId(sub.chatId);
+            if (cId && !permanentlySuppressedChats.has(cId)) targetIds.add(cId);
+          }
+        }
+      }
+
+      if (targetIds.size === 0) {
+        for (const fallbackId of [...ENV_CHAT_IDS, ...DEFAULT_FALLBACK_CHAT_IDS]) {
+          const cId = cleanChatId(fallbackId);
+          if (cId && !permanentlySuppressedChats.has(cId)) targetIds.add(cId);
+        }
+      }
+
+      for (const id of targetIds) {
+        sendToOne(id, msg);
+      }
+    } catch (err) {
+      console.warn('[Telegram] POS order dispatch error:', err.message);
+    }
+  })();
+}
+
 // ── Direct personal alert to the employee who ordered/received their staff meal ──
 async function notifyPersonalStaffConsumption(record, performerUser) {
   try {
@@ -1749,6 +1802,7 @@ module.exports = {
   sendNotification: sendTelegram,
   getChatIds,
   notifyPersonalStaffConsumption,
+  notifyPosOrder,
   notifyCustomerOrder,
   notifyWaiterCall,
   notifyLogin,
