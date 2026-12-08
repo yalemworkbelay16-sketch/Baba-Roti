@@ -82,8 +82,10 @@ export default function Consumption() {
   const [employees, setEmployees] = useState([]);
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
-  const [dateMode, setDateMode] = useState('today'); // 'today' | 'yesterday' | 'custom' | 'all'
+  const [dateMode, setDateMode] = useState('today'); // 'today' | 'yesterday' | 'custom' | 'range' | 'all'
   const [selectedDate, setSelectedDate] = useState(() => toLocalDateKey(new Date()));
+  const [startDate, setStartDate] = useState(() => toLocalDateKey(new Date()));
+  const [endDate, setEndDate] = useState(() => toLocalDateKey(new Date()));
   const [selectedStaff, setSelectedStaff] = useState('ALL');
   const [showSummaryPanel, setShowSummaryPanel] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -216,11 +218,18 @@ export default function Consumption() {
   }, [isPrivileged, user, currentUserEmployee]);
 
   const activeDateKey = useMemo(() => {
-    if (dateMode === 'all') return '';
+    if (dateMode === 'all' || dateMode === 'range') return '';
     if (dateMode === 'today') return toLocalDateKey(new Date());
     if (dateMode === 'yesterday') return shiftDateKey(toLocalDateKey(new Date()), -1);
     return selectedDate || toLocalDateKey(new Date());
   }, [dateMode, selectedDate]);
+
+  const normalizedRange = useMemo(() => {
+    const s = startDate || '';
+    const e = endDate || '';
+    if (s && e && s > e) return { start: e, end: s };
+    return { start: s, end: e };
+  }, [startDate, endDate]);
 
   /* ── role + date + staff + search filtering ── */
   const scopedByRole = useMemo(() => {
@@ -239,9 +248,20 @@ export default function Consumption() {
   }, [records, canViewAllConsumptions, user, currentUserEmployee]);
 
   const scopedByDate = useMemo(() => {
+    if (dateMode === 'range') {
+      const { start, end } = normalizedRange;
+      if (!start && !end) return scopedByRole;
+      return scopedByRole.filter(r => {
+        const k = toLocalDateKey(r.date);
+        if (!k) return false;
+        if (start && k < start) return false;
+        if (end && k > end) return false;
+        return true;
+      });
+    }
     if (!activeDateKey) return scopedByRole;
     return scopedByRole.filter(r => toLocalDateKey(r.date) === activeDateKey);
-  }, [scopedByRole, activeDateKey]);
+  }, [scopedByRole, activeDateKey, dateMode, normalizedRange]);
 
   // Unique staff options with consumption counts for the selected date range
   const staffFilterOptions = useMemo(() => {
@@ -294,13 +314,13 @@ export default function Consumption() {
     );
   }, [scopedByDate, selectedStaff, search]);
 
-  // Daily "Who Ate How Much" Summary (uses activeDateKey, or Today when in 'all' view)
+  // Daily / Range "Who Ate How Much" Summary (uses activeDateKey, range, or Today when in 'all' view)
   const summaryDateKey = activeDateKey || toLocalDateKey(new Date());
   const dailyStaffSummary = useMemo(() => {
     const prodMap = new Map(products.map(p => [String(p._id), p]));
-    const dayRecords = scopedByRole.filter(
-      r => r.status !== 'voided' && toLocalDateKey(r.date) === summaryDateKey
-    );
+    const dayRecords = dateMode === 'range'
+      ? scopedByDate.filter(r => r.status !== 'voided')
+      : scopedByRole.filter(r => r.status !== 'voided' && toLocalDateKey(r.date) === summaryDateKey);
 
     const byStaff = new Map();
     let totalVouchers = 0;
@@ -369,7 +389,7 @@ export default function Consumption() {
       totalDrinks,
       totalCost,
     };
-  }, [scopedByRole, products, summaryDateKey]);
+  }, [scopedByRole, scopedByDate, products, summaryDateKey, dateMode]);
 
   const { setRowRef, rowClass } = useHighlightRow({
     items: records,
@@ -994,12 +1014,13 @@ export default function Consumption() {
           </p>
         </div>
 
-        {/* ── Date Control Bar (Red Box 1): Today / Yesterday / Pick Date / All ── */}
+        {/* ── Date Control Bar: Today / Yesterday / Date Range / Pick Date / All ── */}
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-2.5 py-1.5 shadow-2xs">
           <Calendar size={14} className="text-blue-600 shrink-0 mr-0.5" />
           {[
             { id: 'today', label: 'Today' },
             { id: 'yesterday', label: 'Yesterday' },
+            { id: 'range', label: 'Date Range' },
             { id: 'all', label: 'All Dates' },
           ].map(opt => (
             <button
@@ -1009,6 +1030,11 @@ export default function Consumption() {
                 setDateMode(opt.id);
                 if (opt.id === 'today') setSelectedDate(toLocalDateKey(new Date()));
                 else if (opt.id === 'yesterday') setSelectedDate(shiftDateKey(toLocalDateKey(new Date()), -1));
+                else if (opt.id === 'range') {
+                  const todayK = toLocalDateKey(new Date());
+                  if (!startDate) setStartDate(todayK);
+                  if (!endDate) setEndDate(todayK);
+                }
                 setPage(1);
               }}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${dateMode === opt.id
@@ -1019,57 +1045,96 @@ export default function Consumption() {
               {opt.label}
             </button>
           ))}
-          <div className="flex items-center gap-1 border-l border-ink-100 pl-1.5 ml-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                const base = activeDateKey || toLocalDateKey(new Date());
-                setSelectedDate(shiftDateKey(base, -1));
-                setDateMode('custom');
-                setPage(1);
-              }}
-              className="rounded-md p-1 text-ink-500 hover:bg-ink-50 hover:text-ink-900 cursor-pointer"
-              title="Previous day"
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <input
-              type="date"
-              value={dateMode === 'all' ? '' : activeDateKey}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (!val) {
-                  setDateMode('all');
-                } else {
-                  setSelectedDate(val);
+          {dateMode === 'range' ? (
+            <div className="flex flex-wrap items-center gap-1.5 border-l border-ink-100 pl-2 ml-0.5">
+              <span className="text-[11px] font-semibold text-ink-500">From</span>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
+                title="Report start date"
+              />
+              <span className="text-[11px] font-semibold text-ink-500">To</span>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
+                title="Report end date"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 border-l border-ink-100 pl-1.5 ml-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const base = activeDateKey || toLocalDateKey(new Date());
+                  setSelectedDate(shiftDateKey(base, -1));
                   setDateMode('custom');
-                }
-                setPage(1);
-              }}
-              className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
-              title="Filter consumption by specific date"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                const base = activeDateKey || toLocalDateKey(new Date());
-                setSelectedDate(shiftDateKey(base, 1));
-                setDateMode('custom');
-                setPage(1);
-              }}
-              className="rounded-md p-1 text-ink-500 hover:bg-ink-50 hover:text-ink-900 cursor-pointer"
-              title="Next day"
-            >
-              <ChevronRight size={14} />
-            </button>
-          </div>
+                  setPage(1);
+                }}
+                className="rounded-md p-1 text-ink-500 hover:bg-ink-50 hover:text-ink-900 cursor-pointer"
+                title="Previous day"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <input
+                type="date"
+                value={dateMode === 'all' ? '' : activeDateKey}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (!val) {
+                    setDateMode('all');
+                  } else {
+                    setSelectedDate(val);
+                    setDateMode('custom');
+                  }
+                  setPage(1);
+                }}
+                className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
+                title="Filter consumption by specific date"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const base = activeDateKey || toLocalDateKey(new Date());
+                  setSelectedDate(shiftDateKey(base, 1));
+                  setDateMode('custom');
+                  setPage(1);
+                }}
+                className="rounded-md p-1 text-ink-500 hover:bg-ink-50 hover:text-ink-900 cursor-pointer"
+                title="Next day"
+              >
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <ExportDropdown
             data={exportData}
-            fileName="consumption_records"
-            pdfTitle="Consumption Management Report"
+            fileName={
+              dateMode === 'range'
+                ? `consumption_records_${normalizedRange.start || 'start'}_to_${normalizedRange.end || 'end'}`
+                : activeDateKey
+                  ? `consumption_records_${activeDateKey}`
+                  : 'consumption_records_all'
+            }
+            pdfTitle={
+              dateMode === 'range'
+                ? `Consumption Management Report (${normalizedRange.start || '...'} to ${normalizedRange.end || '...'})`
+                : activeDateKey
+                  ? `Consumption Management Report (${activeDateKey})`
+                  : 'Consumption Management Report (All Dates)'
+            }
             pdfColumns={[
               { header: 'Voucher', accessor: 'Voucher No' },
               { header: 'Date', accessor: 'Date' },
@@ -1177,7 +1242,9 @@ export default function Consumption() {
               <UtensilsCrossed size={13} />
             </span>
             <span className="text-xs sm:text-sm font-bold text-ink-900">
-              Daily Staff Consumption — {summaryDateKey === toLocalDateKey(new Date()) ? 'Today' : summaryDateKey}
+              {dateMode === 'range'
+                ? `Staff Consumption Summary — ${normalizedRange.start || '...'} to ${normalizedRange.end || '...'}`
+                : `Daily Staff Consumption — ${summaryDateKey === toLocalDateKey(new Date()) ? 'Today' : summaryDateKey}`}
             </span>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="rounded-full bg-blue-50 border border-blue-200 px-2 py-0.5 font-bold text-blue-700">
@@ -1204,7 +1271,9 @@ export default function Consumption() {
           <div className="p-3">
             {dailyStaffSummary.staffList.length === 0 ? (
               <p className="text-xs text-ink-400 text-center py-2">
-                No consumption recorded for {summaryDateKey}.
+                {dateMode === 'range'
+                  ? `No consumption recorded from ${normalizedRange.start || '...'} to ${normalizedRange.end || '...'}.`
+                  : `No consumption recorded for ${summaryDateKey}.`}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
@@ -2195,8 +2264,8 @@ export default function Consumption() {
                       });
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold border transition cursor-pointer ${isAllowed
-                        ? `${cat.activeCls} text-white border-transparent shadow-2xs`
-                        : 'bg-white border-purple-200 text-ink-600 hover:border-purple-400'
+                      ? `${cat.activeCls} text-white border-transparent shadow-2xs`
+                      : 'bg-white border-purple-200 text-ink-600 hover:border-purple-400'
                       }`}
                   >
                     <Icon size={12} />
