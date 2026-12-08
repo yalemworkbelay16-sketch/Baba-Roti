@@ -380,6 +380,65 @@ const Sidebar = ({
   // Live item counts per station for sidebar badges
   const [stationCounts, setStationCounts] = useState(null);
 
+  // Live pending Digital Menu (Takeaway / Dine-In) order announcement counts
+  const [pendingQrSummary, setPendingQrSummary] = useState({
+    dineIn: 0,
+    takeaway: 0,
+    latestTicket: '',
+    latestTable: '',
+  });
+
+  useEffect(() => {
+    if (!user || !canSeeNav('captainOrder')) return;
+    let mounted = true;
+    const fetchPendingOrders = () => {
+      api
+        .get('/captain-orders', { params: { status: 'pending_approval', limit: 50 } })
+        .then((res) => {
+          if (!mounted) return;
+          const list = Array.isArray(res.data?.orders)
+            ? res.data.orders
+            : Array.isArray(res.data)
+              ? res.data
+              : [];
+          const pending = list.filter((o) => o.status === 'pending_approval');
+          let dineIn = 0;
+          let takeaway = 0;
+          let latestTicket = '';
+          let latestTable = '';
+          pending.forEach((o) => {
+            const isTake =
+              o.orderType === 'takeaway' ||
+              o.orderType === 'delivery' ||
+              String(o.tableNo || '').toLowerCase().includes('takeaway');
+            if (isTake) {
+              takeaway++;
+              if (!latestTicket && o.deliveryTicketNo) latestTicket = o.deliveryTicketNo;
+            } else {
+              dineIn++;
+              if (!latestTable && o.tableNo) latestTable = o.tableNo;
+            }
+          });
+          setPendingQrSummary({ dineIn, takeaway, latestTicket, latestTable });
+        })
+        .catch(() => {});
+    };
+
+    fetchPendingOrders();
+    const timer = setInterval(fetchPendingOrders, 12000);
+    let bc = null;
+    try {
+      bc = new BroadcastChannel('baba_roti_orders');
+      bc.onmessage = () => fetchPendingOrders();
+    } catch (_) {}
+
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+      if (bc) bc.close();
+    };
+  }, [user, location.pathname]);
+
   useEffect(() => {
     let isMounted = true;
     api.get('/materials').then((res) => {
@@ -706,6 +765,42 @@ const Sidebar = ({
             </div>
           )}
 
+          {/* Live Digital Menu Order Announcement (Takeaway & Dine-In) */}
+          {!collapsed && canSeeNav('captainOrder') && (pendingQrSummary.takeaway > 0 || pendingQrSummary.dineIn > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                navigate('/captain-order');
+                if (onClose) onClose();
+              }}
+              className="w-full text-left rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 mb-1.5 transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-300">
+                  <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+                  New QR Orders
+                </span>
+                <span className="rounded-full bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-black leading-none">
+                  {pendingQrSummary.takeaway + pendingQrSummary.dineIn}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                {pendingQrSummary.takeaway > 0 && (
+                  <span className="rounded-md bg-purple-500/25 border border-purple-400/40 text-purple-200 px-1.5 py-0.5">
+                    🥡 Takeaway: {pendingQrSummary.takeaway}
+                    {pendingQrSummary.latestTicket ? ` (${pendingQrSummary.latestTicket})` : ''}
+                  </span>
+                )}
+                {pendingQrSummary.dineIn > 0 && (
+                  <span className="rounded-md bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 px-1.5 py-0.5">
+                    🍽️ Dine-In: {pendingQrSummary.dineIn}
+                    {pendingQrSummary.latestTable ? ` (${pendingQrSummary.latestTable})` : ''}
+                  </span>
+                )}
+              </div>
+            </button>
+          )}
+
           {/* 2. Subsystem (POS, Captain Order, Cash Sales) */}
           {canSeeNav('subsystem') && (
             collapsed ? (
@@ -743,7 +838,16 @@ const Sidebar = ({
                 collapsed={collapsed}
               >
                 {canSeeNav('captainOrder') && (
-                  <SubLink to="/captain-order" label={t('nav.captainOrder')} icon={ReceiptLongRoundedIcon} onClick={onClose} />
+                  <SubLink
+                    to="/captain-order"
+                    label={
+                      pendingQrSummary.takeaway + pendingQrSummary.dineIn > 0
+                        ? `${t('nav.captainOrder')} (${pendingQrSummary.takeaway > 0 ? `🥡${pendingQrSummary.takeaway}` : ''}${pendingQrSummary.takeaway > 0 && pendingQrSummary.dineIn > 0 ? ' ' : ''}${pendingQrSummary.dineIn > 0 ? `🍽️${pendingQrSummary.dineIn}` : ''})`
+                        : t('nav.captainOrder')
+                    }
+                    icon={ReceiptLongRoundedIcon}
+                    onClick={onClose}
+                  />
                 )}
                 {canSeeNav('cashSales') && (
                   <SubLink to="/cash-sales" label={t('nav.cashSales')} icon={PaidRoundedIcon} onClick={onClose} />

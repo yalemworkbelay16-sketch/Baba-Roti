@@ -910,15 +910,49 @@ export default function CaptainOrder() {
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                     <div>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: "#2563eb", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "1px 6px", borderRadius: 6, fontFamily: "monospace" }}>
-                        #{o.orderNo}
-                      </span>
+                      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: "#2563eb", background: "#eff6ff", border: "1px solid #bfdbfe", padding: "1px 6px", borderRadius: 6, fontFamily: "monospace" }}>
+                          #{o.orderNo}
+                        </span>
+                        {(o.orderType === "takeaway" || o.orderType === "delivery") ? (
+                          <span style={{ fontSize: 11, fontWeight: 800, color: "#7e22ce", background: "#f3e8ff", border: "1px solid #d8b4fe", padding: "1px 7px", borderRadius: 6 }}>
+                            🥡 TAKEAWAY{o.deliveryTicketNo ? ` · 🎫 ${o.deliveryTicketNo}` : ""}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: 11, fontWeight: 800, color: "#047857", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "1px 7px", borderRadius: 6 }}>
+                            🍽️ DINE-IN
+                          </span>
+                        )}
+                      </div>
                       <h4 style={{ margin: "4px 0 2px", fontSize: 14, fontWeight: 900, color: "#0f172a" }}>
-                        🪑 {o.tableNo || "Table"}
+                        {(o.orderType === "takeaway" || o.orderType === "delivery")
+                          ? `🥡 ${o.deliveryTicketNo || "Takeaway / Delivery"}`
+                          : `🪑 ${o.tableNo || "Table"}`}
                       </h4>
                       <p style={{ margin: 0, fontSize: 11, color: "#64748b" }}>
                         👤 {o.customerName || "Walk-in Guest"} {o.customerPhone ? `(${o.customerPhone})` : ""}
                       </p>
+                      {(o.orderType === "takeaway" || o.orderType === "delivery") && o.deliveryLocation && (
+                        <p style={{ margin: "3px 0 0", fontSize: 11, color: "#1e40af", fontWeight: 600 }}>
+                          📍 {o.deliveryLocation}
+                          {o.distanceKm !== null && o.distanceKm !== undefined
+                            ? ` (${o.distanceKm < 1 ? `${Math.round(o.distanceKm * 1000)} m` : `${Number(o.distanceKm).toFixed(2)} km`} away)`
+                            : ""}
+                          {o.deliveryCoords?.lat && o.deliveryCoords?.lng && (
+                            <>
+                              {" · "}
+                              <a
+                                href={`https://maps.google.com/?q=${o.deliveryCoords.lat},${o.deliveryCoords.lng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: "#2563eb", textDecoration: "underline" }}
+                              >
+                                Map
+                              </a>
+                            </>
+                          )}
+                        </p>
+                      )}
                     </div>
                     <span style={{ fontSize: 14, fontWeight: 900, color: "#059669" }}>
                       {ETB(o.grandTotal)}
@@ -1157,16 +1191,21 @@ export default function CaptainOrder() {
                         <td style={{ padding: "13px 16px", verticalAlign: "middle", whiteSpace: "nowrap" }}>
                           <span
                             style={{
-                              background: "#ecfdf5",
-                              border: "1px solid #a7f3d0",
-                              color: "#047857",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                              background: (o.orderType === "takeaway" || o.orderType === "delivery") ? "#f3e8ff" : "#ecfdf5",
+                              border: (o.orderType === "takeaway" || o.orderType === "delivery") ? "1px solid #d8b4fe" : "1px solid #a7f3d0",
+                              color: (o.orderType === "takeaway" || o.orderType === "delivery") ? "#7e22ce" : "#047857",
                               fontWeight: 700,
                               fontSize: 11.5,
                               padding: "4px 10px",
                               borderRadius: 6,
                             }}
                           >
-                            🪑 {o.tableNo || "Counter"}
+                            {(o.orderType === "takeaway" || o.orderType === "delivery")
+                              ? `🥡 Takeaway${o.deliveryTicketNo ? ` · ${o.deliveryTicketNo}` : ""}`
+                              : `🍽️ ${o.tableNo || "Counter"}`}
                           </span>
                         </td>
 

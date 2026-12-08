@@ -1239,6 +1239,25 @@ export default function DigitalMenu() {
               </div>
             ))
           )}
+
+          {/* Price Notice: Before VAT & Service Charge */}
+          {cart.length > 0 && (
+            <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 flex items-start gap-2.5 text-xs text-amber-950 shadow-2xs">
+              <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-extrabold">
+                  {lang === 'am'
+                    ? 'ማሳሰቢያ፡ የቀረበው ዋጋ ከቫት (VAT) እና ከአገልግሎት ክፍያ በፊት ነው'
+                    : 'Notice: Prices shown are before VAT & Service Charge'}
+                </p>
+                <p className="text-[11px] text-amber-800/90">
+                  {lang === 'am'
+                    ? `ከትዕዛዝ በኋላ VAT (${menuData.taxRate ?? 15}%)${menuData.enableServiceCharge && orderMode === 'dine_in' ? ` እና የአገልግሎት ክፍያ (${menuData.serviceChargeRate ?? 10}%)` : ''} በሒሳብ ደረሰኝዎ ላይ ይጨመራል።`
+                    : `Subtotal: ${cartTotalAmount.toFixed(2)} ETB. Applicable VAT (${menuData.taxRate ?? 15}%)${menuData.enableServiceCharge && orderMode === 'dine_in' ? ` and Service Charge (${menuData.serviceChargeRate ?? 10}% for Dine-In)` : ''} will be added to your final bill.`}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Sticky Bottom Bar (Exact match to reference screenshot) */}
@@ -1248,9 +1267,12 @@ export default function DigitalMenu() {
               <span className="text-[10px] text-amber-300 font-bold uppercase block tracking-wider">
                 {cartTotalCount} {t.items}
               </span>
-              <strong className="text-base font-black text-amber-200 font-serif">
+              <strong className="text-base font-black text-amber-200 font-serif block leading-tight">
                 {cartTotalAmount.toFixed(0)} ETB
               </strong>
+              <span className="text-[10px] text-amber-300/90 font-semibold block">
+                {lang === 'am' ? 'ከVAT እና Service Charge በፊት' : 'Before VAT & Service Charge'}
+              </span>
             </div>
 
             <button
