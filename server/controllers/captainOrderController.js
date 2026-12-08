@@ -506,13 +506,23 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
     throw new Error("Order must have at least one item");
   }
 
+  const { detectAddisArea } = require("../utils/addisDistance");
   const isTakeawayOrder = orderType === "takeaway" || orderType === "delivery";
   const safeCustomerName = String(customerName || (isTakeawayOrder ? "" : "Walk-in Guest")).trim().slice(0, 100);
   const safeCustomerPhone = String(customerPhone || "").trim().slice(0, 30);
   const safeDeliveryLocation = String(deliveryLocation || "").trim().slice(0, 300);
-  const parsedLat = deliveryLat !== null && deliveryLat !== undefined && deliveryLat !== "" ? Number(deliveryLat) : null;
-  const parsedLng = deliveryLng !== null && deliveryLng !== undefined && deliveryLng !== "" ? Number(deliveryLng) : null;
-  const parsedDist = distanceKm !== null && distanceKm !== undefined && distanceKm !== "" ? Number(distanceKm) : null;
+  let parsedLat = deliveryLat !== null && deliveryLat !== undefined && deliveryLat !== "" ? Number(deliveryLat) : null;
+  let parsedLng = deliveryLng !== null && deliveryLng !== undefined && deliveryLng !== "" ? Number(deliveryLng) : null;
+  let parsedDist = distanceKm !== null && distanceKm !== undefined && distanceKm !== "" ? Number(distanceKm) : null;
+
+  if (isTakeawayOrder && (parsedDist === null || Number.isNaN(parsedDist))) {
+    const areaMatch = detectAddisArea(safeDeliveryLocation);
+    if (areaMatch) {
+      parsedDist = areaMatch.distanceKm;
+      if (parsedLat === null) parsedLat = areaMatch.lat;
+      if (parsedLng === null) parsedLng = areaMatch.lng;
+    }
+  }
 
   if (isTakeawayOrder) {
     if (!safeCustomerName) {
@@ -703,19 +713,19 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
         tg.sendNotification(
           (isTakeawayOrder
             ? `🥡 <b>NEW TAKEAWAY / DELIVERY ORDER!</b>\n` +
-              `━━━━━━━━━━━━━━━━━━━━\n` +
-              `🎫 <b>Delivery Ticket:</b> <code>${deliveryTicketNo}</code>\n` +
-              `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
-              `👤 <b>Customer:</b> ${safeCustomerName}\n` +
-              `📱 <b>Phone:</b> ${safeCustomerPhone}\n` +
-              `📍 <b>Location:</b> ${safeDeliveryLocation}\n` +
-              (distLabel ? `📏 <b>Distance:</b> ${distLabel}\n` : "") +
-              (mapUrl ? `🗺️ <b>Map:</b> ${mapUrl}\n` : "")
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `🎫 <b>Delivery Ticket:</b> <code>${deliveryTicketNo}</code>\n` +
+            `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
+            `👤 <b>Customer:</b> ${safeCustomerName}\n` +
+            `📱 <b>Phone:</b> ${safeCustomerPhone}\n` +
+            `📍 <b>Location:</b> ${safeDeliveryLocation}\n` +
+            (distLabel ? `📏 <b>Distance:</b> ${distLabel}\n` : "") +
+            (mapUrl ? `🗺️ <b>Map:</b> ${mapUrl}\n` : "")
             : `🛎️ <b>NEW CUSTOMER QR ORDER AWAITING WAITER VERIFICATION!</b>\n` +
-              `━━━━━━━━━━━━━━━━━━━━\n` +
-              `🪑 <b>Table:</b> ${safeTableNo}\n` +
-              `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
-              `👤 <b>Customer:</b> ${safeCustomerName} (${safeCustomerPhone || "No Phone"})\n`) +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `🪑 <b>Table:</b> ${safeTableNo}\n` +
+            `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
+            `👤 <b>Customer:</b> ${safeCustomerName} (${safeCustomerPhone || "No Phone"})\n`) +
           `🍴 <b>Items:</b> ${itemsList}\n` +
           `💰 <b>Total:</b> ETB ${grandTotal.toFixed(2)}\n` +
           (safeTableNotes ? `📝 <b>Note:</b> ${safeTableNotes}\n` : "") +

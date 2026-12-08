@@ -55,31 +55,9 @@ export function normalizeTableNumber(raw) {
   }
   return s;
 }
-
-// Default Baba Roti Café reference coordinates (Bole, around Alem Cinema, Addis Ababa)
-const DEFAULT_CAFE_COORDS = { lat: 8.9974, lng: 38.7867 };
-
-function calcDistanceKm(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-function formatDistanceLabel(km) {
-  if (km === null || km === undefined || Number.isNaN(Number(km))) return '';
-  const n = Number(km);
-  if (n < 1) return `${Math.round(n * 1000)} m away`;
-  return `${n.toFixed(2)} km away`;
-}
 import { normalizeFileUrl } from '../utils/fileUrl';
 import { getLocalizedCategory, getLocalizedProductName } from '../utils/amharicTranslations';
+import { DEFAULT_CAFE_COORDS, calcDistanceKm, detectAddisArea, formatDistanceLabel } from '../utils/addisDistance';
 
 // Base API URL
 const API_BASE = (() => {
@@ -255,6 +233,8 @@ export default function DigitalMenu() {
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [deliveryCoords, setDeliveryCoords] = useState(null);
   const [distanceKm, setDistanceKm] = useState(null);
+  const [gpsLocked, setGpsLocked] = useState(false);
+  const [matchedAreaName, setMatchedAreaName] = useState('');
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [orderError, setOrderError] = useState('');
@@ -652,6 +632,8 @@ export default function DigitalMenu() {
         const dist = calcDistanceKm(cafeLat, cafeLng, lat, lng);
         setDeliveryCoords({ lat, lng });
         setDistanceKm(Number(dist.toFixed(2)));
+        setGpsLocked(true);
+        setMatchedAreaName('');
         setDeliveryLocation((prev) =>
           prev.trim() ? prev : `GPS (${lat.toFixed(5)}, ${lng.toFixed(5)}) — ${formatDistanceLabel(dist)}`
         );
@@ -1101,7 +1083,8 @@ export default function DigitalMenu() {
                       <div className="flex items-center gap-2 text-blue-900 font-bold">
                         <MapPin size={14} className="text-blue-600 shrink-0" />
                         <span>
-                          Distance from Baba Roti Café: <strong>{formatDistanceLabel(distanceKm)}</strong>
+                          {matchedAreaName ? `${matchedAreaName}: ` : 'Distance from Baba Roti Café: '}
+                          <strong>{formatDistanceLabel(distanceKm)}</strong>
                         </span>
                       </div>
                       {deliveryCoords && (
@@ -1165,8 +1148,25 @@ export default function DigitalMenu() {
                       rows={2}
                       required
                       value={deliveryLocation}
-                      onChange={(e) => setDeliveryLocation(e.target.value)}
-                      placeholder="Building, street, floor, or nearby landmark (or tap Detect Location)"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDeliveryLocation(val);
+                        if (!gpsLocked) {
+                          const cafeLat = Number(menuData?.digitalMenuSettings?.cafeLat) || DEFAULT_CAFE_COORDS.lat;
+                          const cafeLng = Number(menuData?.digitalMenuSettings?.cafeLng) || DEFAULT_CAFE_COORDS.lng;
+                          const match = detectAddisArea(val, { lat: cafeLat, lng: cafeLng });
+                          if (match) {
+                            setDistanceKm(match.distanceKm);
+                            setDeliveryCoords({ lat: match.lat, lng: match.lng });
+                            setMatchedAreaName(match.matchedName);
+                          } else {
+                            setDistanceKm(null);
+                            setDeliveryCoords(null);
+                            setMatchedAreaName('');
+                          }
+                        }
+                      }}
+                      placeholder="Type area (e.g. Goro, Koye, Bole, CMC) or tap Detect Location"
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-500 focus:outline-none resize-none"
                     />
                   </div>
