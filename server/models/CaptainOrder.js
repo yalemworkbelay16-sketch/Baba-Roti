@@ -27,6 +27,13 @@ const captainOrderSchema = new mongoose.Schema(
     customerPhone: { type: String, default: "" },
     guestCount:    { type: Number, default: 1, min: 1 },
     orderType:     { type: String, enum: ["dine_in", "takeaway", "delivery"], default: "dine_in" },
+    deliveryTicketNo: { type: String, default: "" },
+    deliveryLocation: { type: String, default: "" },
+    deliveryCoords: {
+      lat: { type: Number, default: null },
+      lng: { type: Number, default: null },
+    },
+    distanceKm:    { type: Number, default: null },
     waiter:        { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     waiterName:    { type: String, default: "" },
     createdBy:     { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

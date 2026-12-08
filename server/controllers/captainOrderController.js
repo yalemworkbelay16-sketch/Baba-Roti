@@ -462,6 +462,10 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
     orderType = "dine_in",
     items = [],
     tableNotes = "",
+    deliveryLocation = "",
+    deliveryLat = null,
+    deliveryLng = null,
+    distanceKm = null,
   } = req.body;
 
   if (!items || !Array.isArray(items) || !items.length) {
@@ -469,14 +473,39 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
     throw new Error("Order must have at least one item");
   }
 
-  const safeCustomerName = String(customerName || "Walk-in Guest").trim().slice(0, 100);
+  const isTakeawayOrder = orderType === "takeaway" || orderType === "delivery";
+  const safeCustomerName = String(customerName || (isTakeawayOrder ? "" : "Walk-in Guest")).trim().slice(0, 100);
   const safeCustomerPhone = String(customerPhone || "").trim().slice(0, 30);
-  const safeTableNo = String(tableNo || "Counter / Takeaway").trim().slice(0, 50);
-  const safeTableLabel = String(tableLabel || tableNo || "Table").trim().slice(0, 50);
+  const safeDeliveryLocation = String(deliveryLocation || "").trim().slice(0, 300);
+  const parsedLat = deliveryLat !== null && deliveryLat !== undefined && deliveryLat !== "" ? Number(deliveryLat) : null;
+  const parsedLng = deliveryLng !== null && deliveryLng !== undefined && deliveryLng !== "" ? Number(deliveryLng) : null;
+  const parsedDist = distanceKm !== null && distanceKm !== undefined && distanceKm !== "" ? Number(distanceKm) : null;
+
+  if (isTakeawayOrder) {
+    if (!safeCustomerName) {
+      res.status(400);
+      throw new Error("Please enter your full name for Takeaway / Delivery.");
+    }
+    if (!safeCustomerPhone) {
+      res.status(400);
+      throw new Error("Please enter your phone number for Takeaway / Delivery.");
+    }
+    if (!safeDeliveryLocation) {
+      res.status(400);
+      throw new Error("Please enter or detect your delivery location.");
+    }
+  }
+
+  const safeTableNo = isTakeawayOrder
+    ? "Takeaway / Delivery"
+    : String(tableNo || "Counter / Takeaway").trim().slice(0, 50);
+  const safeTableLabel = isTakeawayOrder
+    ? "Takeaway / Delivery"
+    : String(tableLabel || tableNo || "Table").trim().slice(0, 50);
   const safeTableNotes = String(tableNotes || "").trim().slice(0, 500);
 
   const cleanTable = safeTableNo.trim();
-  const isTakeaway = cleanTable.toLowerCase().includes("counter") || cleanTable.toLowerCase().includes("takeaway");
+  const isTakeaway = isTakeawayOrder || cleanTable.toLowerCase().includes("counter") || cleanTable.toLowerCase().includes("takeaway");
 
   // Validate Table: If this table already has an active unbilled order, require authorization or contact waiter
   if (!isTakeaway && cleanTable) {
@@ -562,17 +591,35 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
   const systemUser = await User.findOne({ role: { $in: ["admin", "manager", "cashier", "dev"] } }).lean();
   const createdById = systemUser ? systemUser._id : new mongoose.Types.ObjectId();
 
+  let deliveryTicketNo = "";
+  if (isTakeawayOrder) {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const takeawayCountToday = await CaptainOrder.countDocuments({
+      orderType: { $in: ["takeaway", "delivery"] },
+      createdAt: { $gte: todayStart },
+    });
+    deliveryTicketNo = `TK-${String(takeawayCountToday + 1).padStart(3, "0")}`;
+  }
+
   const order = await CaptainOrder.create({
     orderNo,
     dailySequence,
     tableNo: safeTableNo,
     tableLabel: safeTableLabel,
-    customerName: safeCustomerName,
+    customerName: safeCustomerName || "Walk-in Guest",
     customerPhone: safeCustomerPhone,
     guestCount: Math.max(1, Number(guestCount) || 1),
     orderType,
+    deliveryTicketNo,
+    deliveryLocation: safeDeliveryLocation,
+    deliveryCoords: {
+      lat: Number.isFinite(parsedLat) ? parsedLat : null,
+      lng: Number.isFinite(parsedLng) ? parsedLng : null,
+    },
+    distanceKm: Number.isFinite(parsedDist) ? Number(parsedDist.toFixed(2)) : null,
     waiter: null,
-    waiterName: "Self-Order (Pending Approval)",
+    waiterName: isTakeawayOrder ? `Takeaway (${deliveryTicketNo})` : "Self-Order (Pending Approval)",
     createdBy: createdById,
     createdByName: "Customer Digital Menu",
     items: processedItems,
@@ -592,13 +639,24 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
     tableNotes: safeTableNotes,
   });
 
+  const distLabel = Number.isFinite(parsedDist)
+    ? (parsedDist < 1 ? `${Math.round(parsedDist * 1000)} m away` : `${parsedDist.toFixed(2)} km away`)
+    : "";
+  const mapUrl = Number.isFinite(parsedLat) && Number.isFinite(parsedLng)
+    ? `https://maps.google.com/?q=${parsedLat},${parsedLng}`
+    : "";
+
   const Notification = require("../models/Notification");
   try {
     await Notification.create({
       type: "order",
-      title: `🛎️ New QR Order: ${safeTableNo}`,
-      message: `Customer at ${safeTableNo} submitted order #${orderNo} (${processedItems.length} items, ETB ${grandTotal.toFixed(2)}) awaiting waiter check.`,
-      icon: "🛎️",
+      title: isTakeawayOrder
+        ? `🥡 New Takeaway / Delivery (${deliveryTicketNo})`
+        : `🛎️ New QR Order: ${safeTableNo}`,
+      message: isTakeawayOrder
+        ? `${safeCustomerName} (${safeCustomerPhone}) — ${safeDeliveryLocation}${distLabel ? ` [${distLabel}]` : ''} — #${orderNo} (ETB ${grandTotal.toFixed(2)})`
+        : `Customer at ${safeTableNo} submitted order #${orderNo} (${processedItems.length} items, ETB ${grandTotal.toFixed(2)}) awaiting waiter check.`,
+      icon: isTakeawayOrder ? "🥡" : "🛎️",
       link: "/captain-order",
       severity: "warning",
     });
@@ -610,15 +668,25 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
       const itemsList = processedItems.map((p) => `${p.productName} x${p.quantity}`).join(", ");
       if (typeof tg.sendNotification === "function") {
         tg.sendNotification(
-          `🛎️ <b>NEW CUSTOMER QR ORDER AWAITING WAITER VERIFICATION!</b>\n` +
-          `━━━━━━━━━━━━━━━━━━━━\n` +
-          `🪑 <b>Table:</b> ${safeTableNo}\n` +
-          `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
-          `👤 <b>Customer:</b> ${safeCustomerName} (${safeCustomerPhone || "No Phone"})\n` +
+          (isTakeawayOrder
+            ? `🥡 <b>NEW TAKEAWAY / DELIVERY ORDER!</b>\n` +
+              `━━━━━━━━━━━━━━━━━━━━\n` +
+              `🎫 <b>Delivery Ticket:</b> <code>${deliveryTicketNo}</code>\n` +
+              `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
+              `👤 <b>Customer:</b> ${safeCustomerName}\n` +
+              `📱 <b>Phone:</b> ${safeCustomerPhone}\n` +
+              `📍 <b>Location:</b> ${safeDeliveryLocation}\n` +
+              (distLabel ? `📏 <b>Distance:</b> ${distLabel}\n` : "") +
+              (mapUrl ? `🗺️ <b>Map:</b> ${mapUrl}\n` : "")
+            : `🛎️ <b>NEW CUSTOMER QR ORDER AWAITING WAITER VERIFICATION!</b>\n` +
+              `━━━━━━━━━━━━━━━━━━━━\n` +
+              `🪑 <b>Table:</b> ${safeTableNo}\n` +
+              `🔢 <b>Order Code:</b> <code>#${orderNo}</code>\n` +
+              `👤 <b>Customer:</b> ${safeCustomerName} (${safeCustomerPhone || "No Phone"})\n`) +
           `🍴 <b>Items:</b> ${itemsList}\n` +
           `💰 <b>Total:</b> ETB ${grandTotal.toFixed(2)}\n` +
           (safeTableNotes ? `📝 <b>Note:</b> ${safeTableNotes}\n` : "") +
-          `⚠️ <b>Security Notice:</b> Please have table waiter verify physical presence and approve order in Captain Orders.`,
+          `⚠️ <b>Action:</b> Please verify & approve order in Captain Orders.`,
           { processKey: 'customerQrOrders', waiterUserId: order.waiter, waiterChatId: order.waiterChatId }
         );
       }
@@ -630,8 +698,11 @@ const createCustomerOrder = asyncHandler(async (req, res) => {
   res.status(201).json({
     success: true,
     orderNo: order.orderNo,
+    ticketNumber: order.deliveryTicketNo || "",
     order,
-    message: `Order #${orderNo} received! Awaiting table waiter verification.`,
+    message: isTakeawayOrder
+      ? `Takeaway / Delivery Order #${orderNo} (Ticket ${deliveryTicketNo}) received!`
+      : `Order #${orderNo} received! Awaiting table waiter verification.`,
   });
 });
 
@@ -705,7 +776,13 @@ const trackCustomerOrder = asyncHandler(async (req, res) => {
     order: {
       orderNo: order.orderNo,
       tableNo: order.tableNo,
+      orderType: order.orderType,
+      deliveryTicketNo: order.deliveryTicketNo || "",
+      deliveryLocation: order.deliveryLocation || "",
+      deliveryCoords: order.deliveryCoords || null,
+      distanceKm: order.distanceKm ?? null,
       customerName: order.customerName,
+      customerPhone: order.customerPhone || "",
       status: order.status,
       waiterName: order.waiterName,
       waiterApproval: order.waiterApproval,

@@ -55,6 +55,29 @@ export function normalizeTableNumber(raw) {
   }
   return s;
 }
+
+// Default Baba Roti Café reference coordinates (Bole, around Alem Cinema, Addis Ababa)
+const DEFAULT_CAFE_COORDS = { lat: 8.9974, lng: 38.7867 };
+
+function calcDistanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function formatDistanceLabel(km) {
+  if (km === null || km === undefined || Number.isNaN(Number(km))) return '';
+  const n = Number(km);
+  if (n < 1) return `${Math.round(n * 1000)} m away`;
+  return `${n.toFixed(2)} km away`;
+}
 import { normalizeFileUrl } from '../utils/fileUrl';
 import { getLocalizedCategory, getLocalizedProductName } from '../utils/amharicTranslations';
 
@@ -226,7 +249,15 @@ export default function DigitalMenu() {
   });
 
   const [tableNo, setTableNo] = useState(initialTable);
+  const [orderMode, setOrderMode] = useState('dine_in'); // 'dine_in' | 'takeaway'
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryLocation, setDeliveryLocation] = useState('');
+  const [deliveryCoords, setDeliveryCoords] = useState(null);
+  const [distanceKm, setDistanceKm] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const [orderError, setOrderError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('All Items');
 
@@ -605,12 +636,63 @@ export default function DigitalMenu() {
     );
   };
 
+  const detectCustomerLocation = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('GPS location is not supported on this browser. Please type your location below.');
+      return;
+    }
+    setLocating(true);
+    setLocationError('');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const cafeLat = Number(menuData?.digitalMenuSettings?.cafeLat) || DEFAULT_CAFE_COORDS.lat;
+        const cafeLng = Number(menuData?.digitalMenuSettings?.cafeLng) || DEFAULT_CAFE_COORDS.lng;
+        const dist = calcDistanceKm(cafeLat, cafeLng, lat, lng);
+        setDeliveryCoords({ lat, lng });
+        setDistanceKm(Number(dist.toFixed(2)));
+        setDeliveryLocation((prev) =>
+          prev.trim() ? prev : `GPS (${lat.toFixed(5)}, ${lng.toFixed(5)}) — ${formatDistanceLabel(dist)}`
+        );
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        setLocationError(
+          err?.code === 1
+            ? 'Location permission denied. Please allow GPS or type your full address below.'
+            : 'Could not detect GPS automatically. Please type your location below.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }, [menuData?.digitalMenuSettings?.cafeLat, menuData?.digitalMenuSettings?.cafeLng]);
+
   // ── Submit Order ───────────────────────────────────────────────────────
   const handleSubmitOrder = async () => {
     if (!cart.length) return;
+    setOrderError('');
 
-    // Table Validation: If table is already occupied with an active unbilled order by another guest
-    if (isOtherCustomerOccupied) {
+    const isTakeawayMode = orderMode === 'takeaway';
+
+    if (isTakeawayMode) {
+      if (!customerName.trim()) {
+        setOrderError(lang === 'am' ? 'እባክዎ ሙሉ ስምዎን ያስገቡ።' : 'Please enter your Full Name (required for Takeaway / Delivery).');
+        return;
+      }
+      if (!customerPhone.trim()) {
+        setOrderError(lang === 'am' ? 'እባክዎ ስልክ ቁጥርዎን ያስገቡ።' : 'Please enter your Phone Number (required for Takeaway / Delivery).');
+        return;
+      }
+      if (!deliveryLocation.trim()) {
+        setOrderError(lang === 'am' ? 'እባክዎ መድረሻ አድራሻዎን ያስገቡ ወይም GPS ይጠቀሙ።' : 'Please enter or detect your Location (required for Takeaway / Delivery).');
+        return;
+      }
+    }
+
+    // Table Validation: If Dine-In table is already occupied with an active unbilled order by another guest
+    if (!isTakeawayMode && isOtherCustomerOccupied) {
       setTableOccupiedModal({
         tableNo,
         orderNo: activeUnbilledOrder?.orderNo,
@@ -632,14 +714,21 @@ export default function DigitalMenu() {
       }));
 
       const payload = {
-        tableNo,
-        tableLabel: tableNo,
+        tableNo: isTakeawayMode ? 'Takeaway / Delivery' : tableNo,
+        tableLabel: isTakeawayMode ? 'Takeaway / Delivery' : tableNo,
         customerName: customerName.trim() || 'Guest',
-        orderType: 'dine_in',
+        customerPhone: customerPhone.trim(),
+        orderType: isTakeawayMode ? 'takeaway' : 'dine_in',
+        deliveryLocation: isTakeawayMode ? deliveryLocation.trim() : '',
+        deliveryLat: isTakeawayMode ? deliveryCoords?.lat ?? null : null,
+        deliveryLng: isTakeawayMode ? deliveryCoords?.lng ?? null : null,
+        distanceKm: isTakeawayMode ? distanceKm : null,
         items: itemsPayload,
         tableNotes: '',
-        existingOrderNo: confirmedOrder?.orderNo || activeTrackingOrder?.orderNo || (userJoinedTable ? activeUnbilledOrder?.orderNo : ''),
-        allowTableSharing: userJoinedTable,
+        existingOrderNo: isTakeawayMode
+          ? ''
+          : (confirmedOrder?.orderNo || activeTrackingOrder?.orderNo || (userJoinedTable ? activeUnbilledOrder?.orderNo : '')),
+        allowTableSharing: !isTakeawayMode && userJoinedTable,
       };
 
       const res = await axios.post(`${API_BASE}/captain-orders/customer-order`, payload);
@@ -648,12 +737,20 @@ export default function DigitalMenu() {
         try {
           const prev = JSON.parse(localStorage.getItem('baba_roti_my_orders') || '[]');
           localStorage.setItem('baba_roti_my_orders', JSON.stringify([...prev, res.data.orderNo]));
-          localStorage.setItem(`baba_roti_active_table_${tableNo}`, res.data.orderNo);
+          if (!isTakeawayMode) {
+            localStorage.setItem(`baba_roti_active_table_${tableNo}`, res.data.orderNo);
+          }
         } catch (_) { }
 
         const orderData = {
           orderNo: res.data.orderNo,
-          tableNo,
+          ticketNumber: res.data.ticketNumber || res.data.order?.deliveryTicketNo || '',
+          orderType: isTakeawayMode ? 'takeaway' : 'dine_in',
+          tableNo: isTakeawayMode ? 'Takeaway / Delivery' : tableNo,
+          customerName: customerName.trim() || 'Guest',
+          customerPhone: customerPhone.trim(),
+          deliveryLocation: isTakeawayMode ? deliveryLocation.trim() : '',
+          distanceKm: isTakeawayMode ? distanceKm : null,
           itemsCount: cartTotalCount,
           totalAmount: res.data.order?.grandTotal || cartTotalAmount,
           orderedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -931,13 +1028,152 @@ export default function DigitalMenu() {
               ✕
             </button>
             <h1 className="text-sm font-black tracking-tight font-serif">
-              {t.reviewOrder} &bull; {tableNo}
+              {t.reviewOrder} &bull; {orderMode === 'takeaway' ? 'Takeaway / Delivery' : tableNo}
             </h1>
           </div>
         </header>
 
-        {/* Order Items Body */}
+        {/* Order Items & Dine-In / Takeaway Selector Body */}
         <div className="flex-1 p-4 space-y-3 overflow-y-auto pb-28">
+          {cart.length > 0 && (
+            <div className="bg-white rounded-2xl p-3.5 border border-amber-200/80 shadow-xs space-y-3">
+              {/* Dine-In vs Takeaway / Delivery Toggle */}
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">
+                  Select Service Type
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderMode('dine_in');
+                      setOrderError('');
+                    }}
+                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${
+                      orderMode === 'dine_in'
+                        ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>🍽️</span>
+                    <span>Dine-In ({tableNo})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderMode('takeaway');
+                      setOrderError('');
+                      if (!deliveryCoords) detectCustomerLocation();
+                    }}
+                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${
+                      orderMode === 'takeaway'
+                        ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>🥡</span>
+                    <span>Takeaway / Delivery</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Takeaway / Delivery Required Details + Distance Detection */}
+              {orderMode === 'takeaway' && (
+                <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black text-amber-900 uppercase tracking-wide">
+                      Delivery / Pickup Details (Required)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={detectCustomerLocation}
+                      disabled={locating}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-bold text-[11px] transition"
+                    >
+                      <MapPin size={12} />
+                      <span>{locating ? 'Detecting GPS…' : 'Detect Location'}</span>
+                    </button>
+                  </div>
+
+                  {/* Distance Badge */}
+                  {distanceKm !== null && (
+                    <div className="rounded-xl bg-blue-50 border border-blue-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 text-blue-900 font-bold">
+                        <MapPin size={14} className="text-blue-600 shrink-0" />
+                        <span>
+                          Distance from Baba Roti Café: <strong>{formatDistanceLabel(distanceKm)}</strong>
+                        </span>
+                      </div>
+                      {deliveryCoords && (
+                        <a
+                          href={`https://maps.google.com/?q=${deliveryCoords.lat},${deliveryCoords.lng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] font-bold text-blue-700 underline shrink-0"
+                        >
+                          Map
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {locationError && (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-medium">
+                      {locationError}
+                    </p>
+                  )}
+
+                  {orderError && (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2 font-bold">
+                      {orderError}
+                    </p>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Full Name <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Phone Number <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="e.g. 0911xxxxxx"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Delivery / Pickup Location <span className="text-red-600">*</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={deliveryLocation}
+                      onChange={(e) => setDeliveryLocation(e.target.value)}
+                      placeholder="Building, street, floor, or nearby landmark (or tap Detect Location)"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-amber-500 focus:outline-none resize-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {cart.length === 0 ? (
             <div className="py-20 text-center space-y-3 text-slate-400">
               <ShoppingBag size={48} className="mx-auto text-slate-300" />
@@ -1079,6 +1315,38 @@ export default function DigitalMenu() {
                 </div>
               );
             })()}
+
+            {/* Delivery / Takeaway Ticket Badge */}
+            {(confirmedOrder.ticketNumber || liveTrackingData?.deliveryTicketNo) && (
+              <div className="rounded-2xl bg-gradient-to-r from-[#271406] to-[#43230c] text-white p-3.5 shadow-md space-y-1.5 text-left">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+                    🎫 Delivery / Takeaway Ticket
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-xs font-mono">
+                    {confirmedOrder.ticketNumber || liveTrackingData?.deliveryTicketNo}
+                  </span>
+                </div>
+                <div className="text-xs text-amber-100/95 space-y-0.5 pt-1 border-t border-white/10">
+                  <p>
+                    <strong>Name:</strong> {confirmedOrder.customerName || liveTrackingData?.customerName}
+                    {(confirmedOrder.customerPhone || liveTrackingData?.customerPhone) && (
+                      <> &bull; <strong>Phone:</strong> {confirmedOrder.customerPhone || liveTrackingData?.customerPhone}</>
+                    )}
+                  </p>
+                  {(confirmedOrder.deliveryLocation || liveTrackingData?.deliveryLocation) && (
+                    <p>
+                      <strong>Location:</strong> {confirmedOrder.deliveryLocation || liveTrackingData?.deliveryLocation}
+                    </p>
+                  )}
+                  {(confirmedOrder.distanceKm !== null && confirmedOrder.distanceKm !== undefined) && (
+                    <p className="text-amber-300 font-bold">
+                      📏 {formatDistanceLabel(confirmedOrder.distanceKm)} from Baba Roti Café
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
 
             <p className="text-xs text-slate-500 leading-relaxed">
               Order <strong className="text-slate-900 font-mono">#{confirmedOrder.orderNo}</strong> for{' '}
