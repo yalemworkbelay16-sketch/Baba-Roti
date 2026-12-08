@@ -421,7 +421,7 @@ const Sidebar = ({
           });
           setPendingQrSummary({ dineIn, takeaway, latestTicket, latestTable });
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     fetchPendingOrders();
@@ -430,7 +430,7 @@ const Sidebar = ({
     try {
       bc = new BroadcastChannel('baba_roti_orders');
       bc.onmessage = () => fetchPendingOrders();
-    } catch (_) {}
+    } catch (_) { }
 
     return () => {
       mounted = false;
@@ -763,42 +763,6 @@ const Sidebar = ({
                 onClick={onClose}
               />
             </div>
-          )}
-
-          {/* Live Digital Menu Order Announcement (Takeaway & Dine-In) */}
-          {!collapsed && canSeeNav('captainOrder') && (pendingQrSummary.takeaway > 0 || pendingQrSummary.dineIn > 0) && (
-            <button
-              type="button"
-              onClick={() => {
-                navigate('/captain-order');
-                if (onClose) onClose();
-              }}
-              className="w-full text-left rounded-xl border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-2 mb-1.5 transition cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-amber-300">
-                  <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
-                  New QR Orders
-                </span>
-                <span className="rounded-full bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-black leading-none">
-                  {pendingQrSummary.takeaway + pendingQrSummary.dineIn}
-                </span>
-              </div>
-              <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                {pendingQrSummary.takeaway > 0 && (
-                  <span className="rounded-md bg-purple-500/25 border border-purple-400/40 text-purple-200 px-1.5 py-0.5">
-                    🥡 Takeaway: {pendingQrSummary.takeaway}
-                    {pendingQrSummary.latestTicket ? ` (${pendingQrSummary.latestTicket})` : ''}
-                  </span>
-                )}
-                {pendingQrSummary.dineIn > 0 && (
-                  <span className="rounded-md bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 px-1.5 py-0.5">
-                    🍽️ Dine-In: {pendingQrSummary.dineIn}
-                    {pendingQrSummary.latestTable ? ` (${pendingQrSummary.latestTable})` : ''}
-                  </span>
-                )}
-              </div>
-            </button>
           )}
 
           {/* 2. Subsystem (POS, Captain Order, Cash Sales) */}
