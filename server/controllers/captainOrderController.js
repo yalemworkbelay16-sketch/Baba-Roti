@@ -189,23 +189,56 @@ const createCaptainOrder = asyncHandler(async (req, res) => {
 
 // @route GET /api/captain-orders
 const getCaptainOrders = asyncHandler(async (req, res) => {
-  const { status, tableNo, date, limit = 100, search } = req.query;
+  const { status, tableNo, date, startDate, endDate, orderType, limit = 100, search } = req.query;
   const filter = {};
   if (status && status !== "all") filter.status = status;
   if (tableNo) filter.tableNo = tableNo;
-  if (date) {
+  if (startDate || endDate) {
+    let sStr = startDate || endDate;
+    let eStr = endDate || startDate;
+    if (sStr > eStr) {
+      const tmp = sStr;
+      sStr = eStr;
+      eStr = tmp;
+    }
+    const s = new Date(sStr);
+    s.setHours(0, 0, 0, 0);
+    const e = new Date(eStr);
+    e.setHours(23, 59, 59, 999);
+    filter.createdAt = { $gte: s, $lte: e };
+  } else if (date) {
     const s = new Date(date); s.setHours(0, 0, 0, 0);
     const e = new Date(date); e.setHours(23, 59, 59, 999);
     filter.createdAt = { $gte: s, $lte: e };
   }
+  if (orderType === "takeaway") {
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { orderType: { $in: ["takeaway", "delivery"] } },
+        { tableNo: /takeaway/i },
+      ],
+    });
+  } else if (orderType === "dine_in") {
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      orderType: "dine_in",
+      tableNo: { $not: /takeaway/i },
+    });
+  }
   if (search) {
     const q = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    filter.$or = [
-      { orderNo: new RegExp(q, "i") },
-      { customerName: new RegExp(q, "i") },
-      { tableNo: new RegExp(q, "i") },
-      { waiterName: new RegExp(q, "i") },
-    ];
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { orderNo: new RegExp(q, "i") },
+        { deliveryTicketNo: new RegExp(q, "i") },
+        { customerName: new RegExp(q, "i") },
+        { customerPhone: new RegExp(q, "i") },
+        { tableNo: new RegExp(q, "i") },
+        { waiterName: new RegExp(q, "i") },
+      ],
+    });
   }
   const orders = await CaptainOrder.find(filter)
     .sort({ createdAt: -1 }).limit(Number(limit)).lean();

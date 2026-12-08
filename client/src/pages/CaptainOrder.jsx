@@ -60,8 +60,12 @@ export default function CaptainOrder() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [serviceFilter, setServiceFilter] = useState("all"); // 'all' | 'dine_in' | 'takeaway'
   const [searchQ, setSearchQ] = useState("");
+  const [dateMode, setDateMode] = useState("single"); // 'single' | 'range'
   const [dateVal, setDateVal] = useState(new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
   const [refOrder, setRefOrder] = useState(null); // active order in Reference Details modal
   const [voidModalOrder, setVoidModalOrder] = useState(null);
   const [voidReason, setVoidReason] = useState("");
@@ -115,7 +119,12 @@ export default function CaptainOrder() {
     try {
       setLoading(true);
       let url = `/captain-orders?limit=300`;
-      if (dateVal) url += `&date=${dateVal}`;
+      if (dateMode === "range") {
+        if (startDate) url += `&startDate=${startDate}`;
+        if (endDate) url += `&endDate=${endDate}`;
+      } else if (dateVal) {
+        url += `&date=${dateVal}`;
+      }
       if (statusFilter && statusFilter !== "all") url += `&status=${statusFilter}`;
       const res = await api.get(url);
       const data = res.data || [];
@@ -147,7 +156,7 @@ export default function CaptainOrder() {
     } finally {
       setLoading(false);
     }
-  }, [dateVal, statusFilter]);
+  }, [dateMode, dateVal, startDate, endDate, statusFilter]);
 
   useEffect(() => {
     loadOrders();
@@ -313,11 +322,20 @@ export default function CaptainOrder() {
     }
   };
 
+  const isTakeawayRow = (o) =>
+    o.orderType === "takeaway" ||
+    o.orderType === "delivery" ||
+    String(o.tableNo || "").toLowerCase().includes("takeaway");
+
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
+    if (serviceFilter === "takeaway" && !isTakeawayRow(o)) return false;
+    if (serviceFilter === "dine_in" && isTakeawayRow(o)) return false;
     if (!searchQ) return true;
     const q = searchQ.toLowerCase();
     const matchNo = (o.orderNo || "").toLowerCase().includes(q);
+    const matchTicket = (o.deliveryTicketNo || "").toLowerCase().includes(q);
+    const matchLoc = (o.deliveryLocation || "").toLowerCase().includes(q);
     const matchTable = (o.tableNo || "").toLowerCase().includes(q);
     const matchWaiter = (o.waiterName || "").toLowerCase().includes(q);
     const matchCustomer = (o.customerName || "").toLowerCase().includes(q);
@@ -326,27 +344,45 @@ export default function CaptainOrder() {
         (it.productName || "").toLowerCase().includes(q) ||
         (it.productCode || "").toLowerCase().includes(q)
     );
-    return matchNo || matchTable || matchWaiter || matchCustomer || matchItem;
+    return matchNo || matchTicket || matchLoc || matchTable || matchWaiter || matchCustomer || matchItem;
   });
 
-  // KPI Calculations
-  const totalCount = orders.length;
-  const heldCount = orders.filter((o) => o.status === "held").length;
-  const kitchenCount = orders.filter((o) => o.status === "sent_to_kitchen").length;
-  const readyCount = orders.filter((o) => o.status === "ready").length;
-  const voidCount = orders.filter((o) => o.status === "voided").length;
-  const totalValue = orders.reduce((s, o) => s + (o.grandTotal || 0), 0);
+  const activeDateLabel = dateMode === "range"
+    ? `${startDate || "..."}_to_${endDate || "..."}`
+    : (dateVal || "all_dates");
+
+  const activeReportDateTitle = dateMode === "range"
+    ? `${startDate || "..."} to ${endDate || "..."}`
+    : (dateVal || "All Dates");
+
+  // KPI Calculations (reflect active serviceFilter)
+  const scopedForKpi = orders.filter((o) => {
+    if (serviceFilter === "takeaway") return isTakeawayRow(o);
+    if (serviceFilter === "dine_in") return !isTakeawayRow(o);
+    return true;
+  });
+  const totalCount = scopedForKpi.length;
+  const heldCount = scopedForKpi.filter((o) => o.status === "held").length;
+  const kitchenCount = scopedForKpi.filter((o) => o.status === "sent_to_kitchen").length;
+  const readyCount = scopedForKpi.filter((o) => o.status === "ready").length;
+  const voidCount = scopedForKpi.filter((o) => o.status === "voided").length;
+  const totalValue = scopedForKpi.reduce((s, o) => s + (o.grandTotal || 0), 0);
 
   // Export handlers
   const handleExportExcel = () => {
     if (!filteredOrders.length) { showToast("No orders to export", "info"); return; }
     const rows = filteredOrders.map((o) => ({
       "Order No": o.orderNo,
+      "Service Type": isTakeawayRow(o)
+        ? `Takeaway${o.deliveryTicketNo ? ` (${o.deliveryTicketNo})` : ""}`
+        : "Dine-In",
       "Date": new Date(o.createdAt).toLocaleDateString(),
       "Time": new Date(o.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      "Table": o.tableNo || "Counter",
+      "Table / Ticket": isTakeawayRow(o) ? (o.deliveryTicketNo || "Takeaway") : (o.tableNo || "Counter"),
       "Waiter": o.waiterName || "—",
       "Customer": o.customerName || "Walk-in Guest",
+      "Phone": o.customerPhone || "—",
+      "Delivery Location": o.deliveryLocation || "—",
       "Status": (o.status || "").toUpperCase(),
       "Items Count": (o.items || []).reduce((sum, it) => sum + (it.quantity || 1), 0),
       "Items Detail": (o.items || []).map((it) => `${it.productName} (x${it.quantity})`).join("; "),
@@ -354,7 +390,7 @@ export default function CaptainOrder() {
       "Discount (ETB)": Number(o.discountAmount || 0).toFixed(2),
       "Grand Total (ETB)": Number(o.grandTotal || 0).toFixed(2),
     }));
-    exportToExcel(rows, `captain_orders_${dateVal || "report"}`, "Captain Orders");
+    exportToExcel(rows, `captain_orders_${activeDateLabel}_${serviceFilter}`, "Captain Orders");
     showToast("Exported to Excel successfully!");
   };
 
@@ -362,11 +398,16 @@ export default function CaptainOrder() {
     if (!filteredOrders.length) { showToast("No orders to export", "info"); return; }
     const rows = filteredOrders.map((o) => ({
       "Order No": o.orderNo,
+      "Service Type": isTakeawayRow(o)
+        ? `Takeaway${o.deliveryTicketNo ? ` (${o.deliveryTicketNo})` : ""}`
+        : "Dine-In",
       "Date": new Date(o.createdAt).toLocaleDateString(),
       "Time": new Date(o.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      "Table": o.tableNo || "Counter",
+      "Table / Ticket": isTakeawayRow(o) ? (o.deliveryTicketNo || "Takeaway") : (o.tableNo || "Counter"),
       "Waiter": o.waiterName || "—",
       "Customer": o.customerName || "Walk-in Guest",
+      "Phone": o.customerPhone || "—",
+      "Delivery Location": o.deliveryLocation || "—",
       "Status": (o.status || "").toUpperCase(),
       "Items Count": (o.items || []).reduce((sum, it) => sum + (it.quantity || 1), 0),
       "Items Detail": (o.items || []).map((it) => `${it.productName} (x${it.quantity})`).join("; "),
@@ -374,7 +415,7 @@ export default function CaptainOrder() {
       "Discount (ETB)": Number(o.discountAmount || 0).toFixed(2),
       "Grand Total (ETB)": Number(o.grandTotal || 0).toFixed(2),
     }));
-    exportToCSV(rows, `captain_orders_${dateVal || "report"}`);
+    exportToCSV(rows, `captain_orders_${activeDateLabel}_${serviceFilter}`);
     showToast("Exported to CSV successfully!");
   };
 
@@ -382,21 +423,22 @@ export default function CaptainOrder() {
     if (!filteredOrders.length) { showToast("No orders to export", "info"); return; }
     const columns = [
       { header: "Order #", accessor: "orderNo" },
-      { header: "Time", accessor: (r) => new Date(r.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) },
-      { header: "Table", accessor: (r) => r.tableNo || "Counter" },
-      { header: "Waiter", accessor: (r) => r.waiterName || "—" },
+      { header: "Type", accessor: (r) => isTakeawayRow(r) ? `Takeaway (${r.deliveryTicketNo || "—"})` : "Dine-In" },
+      { header: "Date/Time", accessor: (r) => `${new Date(r.createdAt).toLocaleDateString()} ${new Date(r.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` },
+      { header: "Table / Ticket", accessor: (r) => isTakeawayRow(r) ? (r.deliveryTicketNo || "Takeaway") : (r.tableNo || "Counter") },
+      { header: "Customer", accessor: (r) => r.customerName || "Walk-in Guest" },
       { header: "Status", accessor: (r) => (r.status || "").toUpperCase() },
       { header: "Items", accessor: (r) => (r.items || []).map((it) => `${it.productName} x${it.quantity}`).join(", ") },
       { header: "Grand Total", accessor: (r) => ETB(r.grandTotal), align: "right" },
     ];
     exportToPDF({
-      title: `Captain Orders Report (${dateVal || "All Dates"})`,
+      title: `Captain Orders Report (${activeReportDateTitle}${serviceFilter !== "all" ? ` · ${serviceFilter === "takeaway" ? "Takeaway" : "Dine-In"}` : ""})`,
       columns,
       data: filteredOrders,
       hotelName: "Baba Roti",
       summary: [
         { label: "Total Orders", value: filteredOrders.length },
-        { label: "Total Revenue", value: ETB(totalValue) },
+        { label: "Total Revenue", value: ETB(filteredOrders.reduce((s, o) => s + (o.grandTotal || 0), 0)) },
       ],
     });
   };
@@ -492,33 +534,99 @@ export default function CaptainOrder() {
         </div>
 
         {/* Date & Refresh */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 8,
+              gap: 6,
               background: "#f8fafc",
               border: "1.5px solid #e2e8f0",
-              padding: "6px 12px",
+              padding: "4px 10px",
               borderRadius: 10,
             }}
           >
-            <Calendar size={14} color="#64748b" />
-            <input
-              type="date"
-              value={dateVal}
-              onChange={(e) => setDateVal(e.target.value)}
+            <button
+              type="button"
+              onClick={() => setDateMode("single")}
               style={{
-                background: "transparent",
+                padding: "3px 8px",
+                borderRadius: 6,
                 border: "none",
-                color: "#0f172a",
-                fontSize: 12,
-                fontWeight: 600,
-                outline: "none",
+                fontSize: 11,
+                fontWeight: 700,
                 cursor: "pointer",
+                background: dateMode === "single" ? "#2563eb" : "transparent",
+                color: dateMode === "single" ? "#ffffff" : "#64748b",
               }}
-            />
+            >
+              Day
+            </button>
+            <button
+              type="button"
+              onClick={() => setDateMode("range")}
+              style={{
+                padding: "3px 8px",
+                borderRadius: 6,
+                border: "none",
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: "pointer",
+                background: dateMode === "range" ? "#2563eb" : "transparent",
+                color: dateMode === "range" ? "#ffffff" : "#64748b",
+              }}
+            >
+              Date Range
+            </button>
+            <Calendar size={14} color="#64748b" />
+            {dateMode === "range" ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#0f172a",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    outline: "none",
+                    cursor: "pointer",
+                  }}
+                />
+                <span style={{ fontSize: 11, color: "#64748b", fontWeight: 700 }}>→</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#0f172a",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    outline: "none",
+                    cursor: "pointer",
+                  }}
+                />
+              </div>
+            ) : (
+              <input
+                type="date"
+                value={dateVal}
+                onChange={(e) => setDateVal(e.target.value)}
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: "#0f172a",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  outline: "none",
+                  cursor: "pointer",
+                }}
+              />
+            )}
           </div>
 
           <button
@@ -809,10 +917,66 @@ export default function CaptainOrder() {
 
         {/* Status filter pills */}
         <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+          {/* Dine-In vs Takeaway Selector */}
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              background: "#f8fafc",
+              border: "1.5px solid #e2e8f0",
+              padding: "3px",
+              borderRadius: 50,
+            }}
+          >
+            {[
+              { id: "all", label: "All Types", count: orders.length },
+              { id: "dine_in", label: "🍽️ Dine-In", count: orders.filter((o) => !isTakeawayRow(o)).length },
+              { id: "takeaway", label: "🥡 Takeaway", count: orders.filter((o) => isTakeawayRow(o)).length },
+            ].map((opt) => {
+              const active = serviceFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setServiceFilter(opt.id)}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: 50,
+                    border: "none",
+                    background: active ? "#0f172a" : "transparent",
+                    color: active ? "#ffffff" : "#475569",
+                    fontWeight: active ? 800 : 600,
+                    fontSize: 11.5,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    style={{
+                      background: active ? "rgba(255,255,255,0.2)" : "#e2e8f0",
+                      color: active ? "#ffffff" : "#475569",
+                      padding: "1px 6px",
+                      borderRadius: 10,
+                      fontSize: 10,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {opt.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {Object.keys(STATUS_CONFIG).map((s) => {
             const active = statusFilter === s;
             const cfg = STATUS_CONFIG[s];
-            const count = s === "all" ? orders.length : orders.filter((o) => o.status === s).length;
+            const count = s === "all" ? scopedForKpi.length : scopedForKpi.filter((o) => o.status === s).length;
             return (
               <button
                 key={s}
