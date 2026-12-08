@@ -392,8 +392,10 @@ const Sidebar = ({
     if (!user || !canSeeNav('captainOrder')) return;
     let mounted = true;
     const fetchPendingOrders = () => {
+      const now = new Date();
+      const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       api
-        .get('/captain-orders', { params: { status: 'pending_approval', limit: 50 } })
+        .get('/captain-orders', { params: { status: 'pending_approval', date: todayLocal, limit: 50 } })
         .then((res) => {
           if (!mounted) return;
           const list = Array.isArray(res.data?.orders)
