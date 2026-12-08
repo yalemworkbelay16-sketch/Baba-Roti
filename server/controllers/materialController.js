@@ -11,7 +11,12 @@ const getMaterials = asyncHandler(async (req, res) => {
   const { search, status } = req.query;
   const filter = { isActive: true };
   if (search && search.trim()) {
-    filter.name = { $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    const safeRegex = { $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    filter.$or = [
+      { name: safeRegex },
+      { code: safeRegex },
+      { category: safeRegex },
+    ];
   }
 
   let materials = await RawMaterial.find(filter).sort({ name: 1 }).lean();
