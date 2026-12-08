@@ -284,7 +284,7 @@ export function printStationTicket(order, targetStation = 'kitchen', { isReprint
   <table class="order-meta" style="width: 100%;">
     <tr>
       <td class="bold large">ORDER: ${orderNumber}</td>
-      <td style="text-align: right;" class="bold large">${order.tableNo ? `TABLE ${order.tableNo}` : (order.orderType?.toUpperCase() || 'DINE IN')}</td>
+      <td style="text-align: right;" class="bold large">${order.deliveryTicketNo ? `TAKEAWAY · ${order.deliveryTicketNo}` : order.tableNo ? `TABLE ${order.tableNo}` : (order.orderType?.toUpperCase() || 'DINE IN')}</td>
     </tr>
     <tr>
       <td>Time: ${timeStr}</td>
@@ -292,7 +292,11 @@ export function printStationTicket(order, targetStation = 'kitchen', { isReprint
     </tr>
     ${order.customerName && order.customerName !== 'Guest' ? `
     <tr>
-      <td colspan="2">Customer: <strong>${order.customerName}</strong></td>
+      <td colspan="2">Customer: <strong>${order.customerName}</strong>${order.customerPhone ? ` (${order.customerPhone})` : ''}</td>
+    </tr>` : ''}
+    ${order.deliveryLocation ? `
+    <tr>
+      <td colspan="2">Location: <strong>${order.deliveryLocation}</strong>${order.distanceKm !== null && order.distanceKm !== undefined ? ` (${Number(order.distanceKm).toFixed(2)} km)` : ''}</td>
     </tr>` : ''}
     ${isAddonOrder ? `
     <tr>

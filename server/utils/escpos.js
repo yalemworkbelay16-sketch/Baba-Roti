@@ -129,6 +129,9 @@ function buildKOT(order, opts = {}) {
     text(twoCol('Order #:', order.orderNo || '--', W)),
     text(twoCol('Type:', (order.orderType || 'dine_in').replace('_', ' ').toUpperCase(), W)),
   );
+  if (order.deliveryTicketNo) {
+    chunks.push(BOLD_ON, text(twoCol('Ticket:', order.deliveryTicketNo, W)), BOLD_OFF);
+  }
   if (order.tableNo) {
     chunks.push(text(twoCol('Table:', order.tableNo, W)));
   }
@@ -137,6 +140,15 @@ function buildKOT(order, opts = {}) {
   }
   if (order.customerName && order.customerName !== 'Walk-in Guest') {
     chunks.push(text(twoCol('Customer:', order.customerName, W)));
+  }
+  if (order.customerPhone) {
+    chunks.push(text(twoCol('Phone:', order.customerPhone, W)));
+  }
+  if (order.deliveryLocation) {
+    chunks.push(text(`Location: ${order.deliveryLocation}`));
+  }
+  if (order.distanceKm !== null && order.distanceKm !== undefined) {
+    chunks.push(text(twoCol('Distance:', `${Number(order.distanceKm).toFixed(2)} km`, W)));
   }
   if (isAddon) {
     chunks.push(
@@ -207,9 +219,7 @@ function buildReceipt(order, opts = {}) {
   const grandTotal = afterDisc + svcAmt + taxAmt;
   const amountPaid = order.amountPaid || grandTotal;
   const change = amountPaid - grandTotal;
-
   const fmt = (n) => `${currency} ${Number(n || 0).toFixed(2)}`;
-
   const chunks = [
     INIT,
     ALIGN_CENTER,
@@ -229,7 +239,6 @@ function buildReceipt(order, opts = {}) {
     text(twoCol('Date:', dateStr, W)),
     text(twoCol('Time:', timeStr, W)),
   );
-
   if (order.tableNo) {
     chunks.push(text(twoCol('Table:', order.tableNo, W)));
   }
@@ -239,7 +248,6 @@ function buildReceipt(order, opts = {}) {
   if (order.customerName && order.customerName !== 'Walk-in Guest') {
     chunks.push(text(twoCol('Guest:', order.customerName, W)));
   }
-
   chunks.push(
     text(divider('-', W)),
     BOLD_ON,
@@ -247,7 +255,6 @@ function buildReceipt(order, opts = {}) {
     BOLD_OFF,
     text(divider('-', W)),
   );
-
   (order.items || []).forEach((item) => {
     const name = String(item.productName || item.name || '').slice(0, W - 20);
     const qty = String(item.quantity || 1);
@@ -255,9 +262,7 @@ function buildReceipt(order, opts = {}) {
     const total = fmt(item.quantity * item.unitPrice).slice(-8);
     chunks.push(text(padEnd(name, W - 20) + padEnd(`x${qty}`, 5) + padEnd(price, 8) + total));
   });
-
   chunks.push(text(divider('-', W)));
-
   if (discAmt > 0) {
     chunks.push(text(twoCol(`Discount (${order.discountPercent}%):`, `-${fmt(discAmt)}`, W)));
   }

@@ -444,6 +444,8 @@ const sendToKitchen = asyncHandler(async (req, res) => {
   order.status = "sent_to_kitchen";
   order.kotPrinted = true;
   order.kotPrintedAt = new Date();
+  order.kotPrinted = true;
+  order.kotPrintedAt = new Date();
   await order.save();
   res.json({ success: true, order });
 });
@@ -930,6 +932,8 @@ const approveCustomerOrder = asyncHandler(async (req, res) => {
     });
   }
   order.status = "sent_to_kitchen";
+  order.kotPrinted = true;
+  order.kotPrintedAt = new Date();
   order.waiterApproval = {
     required: true,
     status: "approved",

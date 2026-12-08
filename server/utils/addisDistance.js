@@ -7,7 +7,7 @@ const ADDIS_AREAS = [
   { keys: ['bole bulbula', 'bulbula'], name: 'Bole Bulbula', lat: 8.9570, lng: 38.7820 },
   { keys: ['bole'], name: 'Bole', lat: 8.9935, lng: 38.7910 },
   { keys: ['goro'], name: 'Goro', lat: 8.9958, lng: 38.8315 },
-  { keys: ['koye feche', 'koye', 'qoye'], name: 'Koye Feche', lat: 8.8890, lng: 38.8090 },
+  { keys: ['koye feche', 'koyfech', 'koyefech', 'koye fech', 'koyfeche', 'koye', 'qoye'], name: 'Koye Feche', lat: 8.8890, lng: 38.8090 },
   { keys: ['tulu dimtu', 'tuludimtu'], name: 'Tulu Dimtu', lat: 8.8840, lng: 38.8210 },
   { keys: ['gerji'], name: 'Gerji', lat: 9.0020, lng: 38.8130 },
   { keys: ['summit', 'sammit'], name: 'Summit', lat: 9.0070, lng: 38.8540 },

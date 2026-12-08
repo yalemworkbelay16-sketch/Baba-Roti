@@ -259,7 +259,7 @@ export default function CaptainOrder() {
   const handleSendToKitchen = async (orderId) => {
     try {
       const res = await api.post(`/captain-orders/${orderId}/send-to-kitchen`);
-      dispatchPrint('kot', res.data.order, { businessName: "Baba Roti" });
+      dispatchPrint('kot', res.data.order, { businessName: "Baba Roti", fallbackBrowser: true });
       showToast("Order sent to Kitchen & KOT printed!");
       loadOrders();
       if (refOrder?._id === orderId) {
@@ -274,7 +274,10 @@ export default function CaptainOrder() {
   const handleApproveOrder = async (orderId) => {
     try {
       const res = await api.post(`/captain-orders/${orderId}/approve-order`);
-      showToast(res.data?.message || "Order approved & sent to kitchen!", "success");
+      if (res.data?.order) {
+        dispatchPrint('kot', res.data.order, { businessName: "Baba Roti", fallbackBrowser: true });
+      }
+      showToast(res.data?.message || "Order approved, sent to kitchen & KOT printed!", "success");
       loadOrders();
       if (refOrder?._id === orderId) {
         setRefOrder(res.data.order);
