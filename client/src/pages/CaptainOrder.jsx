@@ -308,6 +308,20 @@ export default function CaptainOrder() {
     }
   };
 
+  // Mark order as Paid / Billed (finishes Digital Menu 5-step tracker)
+  const handleMarkPaid = async (orderId) => {
+    try {
+      const res = await api.patch(`/captain-orders/${orderId}`, { status: "paid" });
+      showToast("Order marked as Paid / Billed!");
+      loadOrders();
+      if (refOrder?._id === orderId && res.data) {
+        setRefOrder(res.data);
+      }
+    } catch (e) {
+      showToast(e.response?.data?.message || "Failed to mark order as paid", "error");
+    }
+  };
+
   // Void order
   const handleVoidOrder = async () => {
     if (!voidModalOrder) return;
@@ -1518,6 +1532,32 @@ export default function CaptainOrder() {
                               >
                                 <Send size={11} />
                                 KOT
+                              </button>
+                            )}
+
+                            {/* Finish / Mark Paid button (advances Digital Menu tracker to Billed) */}
+                            {["open", "held", "sent_to_kitchen", "ready", "billed"].includes(o.status) && (
+                              <button
+                                type="button"
+                                onClick={() => handleMarkPaid(o._id)}
+                                title="Mark Order as Paid / Billed"
+                                style={{
+                                  padding: "6px 10px",
+                                  borderRadius: 8,
+                                  border: "none",
+                                  background: "linear-gradient(135deg, #10b981, #059669)",
+                                  color: "#ffffff",
+                                  fontWeight: 700,
+                                  fontSize: 11.5,
+                                  cursor: "pointer",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 4,
+                                  boxShadow: "0 1px 4px rgba(16,185,129,0.25)",
+                                }}
+                              >
+                                <CheckCircle2 size={12} />
+                                Finish / Paid
                               </button>
                             )}
 
