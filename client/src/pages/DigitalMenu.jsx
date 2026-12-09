@@ -395,7 +395,7 @@ export default function DigitalMenu() {
             categories: Array.from(new Set(prods.map((p) => p.category || 'General'))),
           }));
         }
-      } catch (_) {}
+      } catch (_) { }
     } finally {
       setLoading(false);
     }
@@ -1031,11 +1031,10 @@ export default function DigitalMenu() {
                       setOrderMode('dine_in');
                       setOrderError('');
                     }}
-                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${
-                      orderMode === 'dine_in'
-                        ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
+                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${orderMode === 'dine_in'
+                      ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
                   >
                     <span>🍽️</span>
                     <span>Dine-In ({tableNo})</span>
@@ -1047,11 +1046,10 @@ export default function DigitalMenu() {
                       setOrderError('');
                       if (!deliveryCoords) detectCustomerLocation();
                     }}
-                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${
-                      orderMode === 'takeaway'
-                        ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
+                    className={`py-2.5 px-3 rounded-xl border-2 font-extrabold text-xs flex items-center justify-center gap-1.5 transition ${orderMode === 'takeaway'
+                      ? 'border-amber-600 bg-amber-50 text-amber-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
                   >
                     <span>🥡</span>
                     <span>Takeaway / Delivery</span>
@@ -1668,6 +1666,43 @@ export default function DigitalMenu() {
           </div>
         </div>
       )}
+
+      {/* ── 3.5 DINE-IN / TAKEAWAY SELECTOR ── */}
+      <div className="px-3 pb-2.5">
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white border border-amber-200/80 shadow-xs">
+          <button
+            type="button"
+            onClick={() => {
+              setOrderMode('dine_in');
+              setOrderError('');
+            }}
+            className={`py-2 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              orderMode === 'dine_in'
+                ? 'bg-[#271406] text-amber-200 shadow-sm'
+                : 'text-slate-600 hover:bg-amber-50/60'
+            }`}
+          >
+            <span>🍽️</span>
+            <span>{lang === 'am' ? `ውስጥ መመገብ (${tableNo})` : `Dine-In (${tableNo})`}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOrderMode('takeaway');
+              setOrderError('');
+              if (!deliveryCoords) detectCustomerLocation();
+            }}
+            className={`py-2 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              orderMode === 'takeaway'
+                ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-sm'
+                : 'text-slate-600 hover:bg-amber-50/60'
+            }`}
+          >
+            <span>🥡</span>
+            <span>{lang === 'am' ? 'ይዞ መሄድ / ዴሊቨሪ' : 'Takeaway / Delivery'}</span>
+          </button>
+        </div>
+      </div>
 
       {/* ── 4. SEARCH INPUT (Exact match) ── */}
       <div className="px-3 pb-2">
@@ -2982,8 +3017,8 @@ export default function DigitalMenu() {
                     type="button"
                     onClick={() => setNewTableInput(tbl)}
                     className={`py-2 px-1 rounded-xl text-xs font-black transition cursor-pointer ${isSelected
-                        ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-300'
-                        : 'bg-slate-100 text-slate-700 hover:bg-amber-50'
+                      ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-300'
+                      : 'bg-slate-100 text-slate-700 hover:bg-amber-50'
                       }`}
                   >
                     {tbl.replace('Table ', 'T-')}
