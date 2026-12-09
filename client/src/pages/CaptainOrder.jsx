@@ -275,7 +275,12 @@ export default function CaptainOrder() {
     try {
       const res = await api.post(`/captain-orders/${orderId}/approve-order`);
       if (res.data?.order) {
-        dispatchPrint('kot', res.data.order, { businessName: "Baba Roti", fallbackBrowser: true });
+        dispatchPrint('kot', res.data.order, {
+          businessName: 'Baba Roti Café',
+          fallbackBrowser: false,
+        }).catch((printErr) => {
+          console.warn('[CAPTAIN_ORDER] Background KOT print dispatch error:', printErr);
+        });
       }
       showToast(res.data?.message || "Order approved, sent to kitchen & KOT printed!", "success");
       loadOrders();
