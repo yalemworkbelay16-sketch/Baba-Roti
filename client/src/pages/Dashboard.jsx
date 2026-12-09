@@ -40,7 +40,6 @@ import { useTheme } from '../context/ThemeContext';
 import MobileDashboardView from '../components/dashboard/MobileDashboardView';
 import SalesAnalyticsSection from '../components/dashboard/SalesAnalyticsSection';
 import DashboardPortalSection from '../components/announcements/DashboardPortalSection';
-import DashboardDeliveryDistancePanel from '../components/dashboard/DashboardDeliveryDistancePanel';
 
 const formatETB = (n) =>
   `ETB ${Number(n || 0).toLocaleString('en-US', {
@@ -332,9 +331,6 @@ export default function Dashboard() {
 
         {/* ── Information Portal & Daily Staff Announcements ── */}
         <DashboardPortalSection />
-
-        {/* ── Takeaway & Delivery Customers by Distance (km) ── */}
-        <DashboardDeliveryDistancePanel />
 
         {/* ── Key Performance Indicators (KPI Cards) ── */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
