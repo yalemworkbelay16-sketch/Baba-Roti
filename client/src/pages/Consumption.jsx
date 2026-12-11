@@ -842,12 +842,14 @@ export default function Consumption() {
         savedRecord = res.data;
       }
 
-      // 2. If Staff Meal & andPrintCaptainOrder, generate Captain Order & Print KOT!
-      if (form.category === 'staff_meal' && andPrintCaptainOrder) {
+      // 2. If andPrintCaptainOrder, generate Captain Order & Print KOT (Staff Meal, Guest, Training, Event, etc.)!
+      if (andPrintCaptainOrder) {
         try {
+          const catMeta = CATEGORIES.find((c) => c.key === form.category);
+          const catTag = (catMeta?.label || form.category || 'CONSUMPTION').toUpperCase();
           const orderItems = cleanItems.map(item => {
             const prod = products.find(p => String(p._id) === String(item.product));
-            const prodName = prod?.name || 'Staff Meal';
+            const prodName = prod?.name || catTag;
             const isBar = /bar|beverage|drink|tea|coffee|juice|water/i.test(
               `${prod?.category || ''} ${prod?.parentCategory || ''} ${prodName}`
             );
@@ -860,18 +862,18 @@ export default function Consumption() {
               quantity: Number(item.quantity) || 1,
               unitPrice: 0,
               totalPrice: 0,
-              notes: `Staff meal for ${form.beneficiary || 'Staff'}`,
+              notes: `${catMeta?.label || 'Consumption'} for ${form.beneficiary || 'Staff'}`,
               station: isBar ? 'barista' : 'kitchen',
             };
           });
 
           const captainPayload = {
-            tableNo: 'STAFF MEAL',
-            tableLabel: `STAFF MEAL (${form.beneficiary || 'Staff'})`,
-            customerName: form.beneficiary || 'Staff Member',
+            tableNo: catTag,
+            tableLabel: `${catTag} (${form.beneficiary || 'Guest'})`,
+            customerName: form.beneficiary || catTag,
             orderType: 'dine_in',
             waiterName: user?.name || 'Staff',
-            tableNotes: `Staff Meal Consumption - Voucher ${savedRecord?.voucherNo || ''}`,
+            tableNotes: `${catMeta?.label || 'Consumption'} - Voucher ${savedRecord?.voucherNo || ''}`,
             items: orderItems,
             status: 'paid',
           };

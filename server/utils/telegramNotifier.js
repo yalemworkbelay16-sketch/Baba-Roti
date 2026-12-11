@@ -106,7 +106,10 @@ async function getChatIds(options = {}) {
       return true;
     });
 
-    const MANAGEMENT_ROLES = new Set(['admin', 'manager', 'operation_manager', 'finance', 'supervisor', 'dev']);
+    // Strict Security Policy: ONLY Admin and System Developer receive operational Telegram notifications
+    // (orders, takeaway, price edits, stock, consumption, etc.). All other roles only receive
+    // Information Portal announcements and their own OTPs via direct sendToOne().
+    const MANAGEMENT_ROLES = new Set(['admin', 'dev']);
     const isFinancialProcess = ['salesImport', 'dailyReports', 'expenses'].includes(processKey);
     const isOrderProcess = ['posOrders', 'customerQrOrders', 'captainOrders'].includes(processKey);
 
@@ -158,28 +161,9 @@ async function getChatIds(options = {}) {
       return false;
     };
 
-    // Helper: checks if a specific user/role is authorized for this process
-    const isUserAllowedForProcess = (role, customAlerts) => {
-      if (!processKey) return true;
-      // System Developer role has ALL access by default across every operational process
-      if (role === 'dev') return true;
-      if (MANAGEMENT_ROLES.has(role)) return true;
-
-      // 1. If user has explicit individual alert preferences configured
-      if (Array.isArray(customAlerts) && customAlerts.length > 0) {
-        if (processKey === 'consumption') return customAlerts.includes('consumption');
-        if (isOrderProcess) return customAlerts.includes('ownOrders') || customAlerts.includes('allOrders');
-        if (['stockTransactions', 'stockRequests'].includes(processKey)) return customAlerts.includes('stockAlerts');
-        if (isFinancialProcess) return customAlerts.includes('financials');
-        return customAlerts.includes('allOrders');
-      }
-
-      // 2. Fallback to Role-Based settings configured in Process Controls
-      const allowedRoles = (notifSettings.processRoles && notifSettings.processRoles[processKey]) ||
-        DEFAULT_PROCESS_ROLES[processKey] ||
-        ['admin', 'manager', 'dev'];
-
-      return allowedRoles.includes(role);
+    // Helper: checks if a specific user/role is authorized for this process (Admin & Dev only)
+    const isUserAllowedForProcess = (role) => {
+      return role === 'admin' || role === 'dev';
     };
 
     const targetChatIds = new Set();
