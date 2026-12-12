@@ -8,11 +8,23 @@ const HRRecord = require('../models/HRRecord');
 const POSOrder = require('../models/POSOrder');
 const CaptainOrder = require('../models/CaptainOrder');
 
-async function getMonthlyServiceChargePool(month) {
-  const [yr, mo] = String(month || currentYM()).split('-').map(Number);
-  if (!yr || !mo) return 0;
-  const start = new Date(yr, mo - 1, 1, 0, 0, 0, 0);
-  const end = new Date(yr, mo, 0, 23, 59, 59, 999);
+async function getMonthlyServiceChargePool(month, startDate, endDate) {
+  let start;
+  let end;
+  if (startDate || endDate) {
+    let sStr = startDate || endDate;
+    let eStr = endDate || startDate;
+    if (sStr > eStr) [sStr, eStr] = [eStr, sStr];
+    start = new Date(sStr);
+    start.setHours(0, 0, 0, 0);
+    end = new Date(eStr);
+    end.setHours(23, 59, 59, 999);
+  } else {
+    const [yr, mo] = String(month || currentYM()).split('-').map(Number);
+    if (!yr || !mo) return 0;
+    start = new Date(yr, mo - 1, 1, 0, 0, 0, 0);
+    end = new Date(yr, mo, 0, 23, 59, 59, 999);
+  }
 
   const [posRows, capRows] = await Promise.all([
     POSOrder.find({
@@ -283,19 +295,21 @@ const deleteLeave = asyncHandler(async (req, res) => {
 
 // ── PAYROLL ───────────────────────────────────────────────────────────
 const getPayroll = asyncHandler(async (req, res) => {
-  const month = req.query.month || currentYM();
+  const { startDate, endDate } = req.query;
+  const month = (startDate && endDate) ? `${startDate}_to_${endDate}` : (req.query.month || currentYM());
   const [rows, serviceChargePool] = await Promise.all([
     HRPayroll.find({ month }).sort({ employeeName: 1 }).lean(),
-    getMonthlyServiceChargePool(month),
+    getMonthlyServiceChargePool(month, startDate, endDate),
   ]);
   res.json({ month, serviceChargePool, records: rows });
 });
 
 const generateMonthlyPayroll = asyncHandler(async (req, res) => {
-  const month = req.body.month || currentYM();
+  const { startDate, endDate } = req.body;
+  const month = (startDate && endDate) ? `${startDate}_to_${endDate}` : (req.body.month || currentYM());
   const [employees, serviceChargePool] = await Promise.all([
     Employee.find({ status: 'active' }).lean(),
-    getMonthlyServiceChargePool(month),
+    getMonthlyServiceChargePool(month, startDate, endDate),
   ]);
   if (!employees.length) {
     return res.json({ month, serviceChargePool, records: [] });

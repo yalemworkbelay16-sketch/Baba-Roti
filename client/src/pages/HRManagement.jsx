@@ -81,7 +81,10 @@ export default function HRManagement() {
   });
 
   // Payroll state
+  const [payMode, setPayMode] = useState('month'); // 'month' | 'range'
   const [payMonth, setPayMonth] = useState(currentYM);
+  const [payStartDate, setPayStartDate] = useState(() => `${currentYM()}-01`);
+  const [payEndDate, setPayEndDate] = useState(todayYMD);
   const [payrolls, setPayrolls] = useState([]);
   const [serviceChargePool, setServiceChargePool] = useState(0);
   const [payLoading, setPayLoading] = useState(false);
@@ -347,7 +350,10 @@ export default function HRManagement() {
   const loadPayroll = useCallback(async () => {
     setPayLoading(true);
     try {
-      const { data } = await api.get('/hr/payroll', { params: { month: payMonth } });
+      const params = payMode === 'range'
+        ? { startDate: payStartDate, endDate: payEndDate }
+        : { month: payMonth };
+      const { data } = await api.get('/hr/payroll', { params });
       const list = Array.isArray(data?.records) ? data.records : [];
       setPayrolls(list);
       setServiceChargePool(Number(data?.serviceChargePool || 0));
@@ -367,7 +373,7 @@ export default function HRManagement() {
     } finally {
       setPayLoading(false);
     }
-  }, [payMonth]);
+  }, [payMode, payMonth, payStartDate, payEndDate]);
 
   useEffect(() => {
     loadEmployees();
@@ -472,7 +478,10 @@ export default function HRManagement() {
     setPayLoading(true);
     setError('');
     try {
-      const { data } = await api.post('/hr/payroll/generate', { month: payMonth });
+      const body = payMode === 'range'
+        ? { startDate: payStartDate, endDate: payEndDate }
+        : { month: payMonth };
+      const { data } = await api.post('/hr/payroll/generate', body);
       const list = Array.isArray(data?.records) ? data.records : [];
       setPayrolls(list);
       setServiceChargePool(Number(data?.serviceChargePool || 0));
@@ -993,18 +1002,68 @@ export default function HRManagement() {
       {tab === 'payroll' && (
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-ink-100">
-            <div className="flex items-center gap-2">
-              <input
-                type="month"
-                value={payMonth}
-                onChange={(e) => setPayMonth(e.target.value)}
-                className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold text-ink-800"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-ink-200 bg-ink-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPayMode('month')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${payMode === 'month' ? 'bg-blue-600 text-white' : 'text-ink-600'}`}
+                >
+                  Month
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMode('range')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${payMode === 'range' ? 'bg-blue-600 text-white' : 'text-ink-600'}`}
+                >
+                  Date Range
+                </button>
+              </div>
+
+              {payMode === 'month' ? (
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={payMonth.split('-')[1] || '01'}
+                    onChange={(e) => setPayMonth(`${payMonth.split('-')[0] || new Date().getFullYear()}-${e.target.value}`)}
+                    className="rounded-xl border border-ink-200 px-2.5 py-1.5 text-xs font-bold text-ink-800 bg-white"
+                  >
+                    {['January','February','March','April','May','June','July','August','September','October','November','December'].map((mName, idx) => (
+                      <option key={mName} value={String(idx + 1).padStart(2, '0')}>{mName}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={payMonth.split('-')[0] || String(new Date().getFullYear())}
+                    onChange={(e) => setPayMonth(`${e.target.value}-${payMonth.split('-')[1] || '01'}`)}
+                    className="rounded-xl border border-ink-200 px-2.5 py-1.5 text-xs font-bold text-ink-800 bg-white"
+                  >
+                    {[2024, 2025, 2026, 2027, 2028].map((yr) => (
+                      <option key={yr} value={String(yr)}>{yr}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={payStartDate}
+                    onChange={(e) => setPayStartDate(e.target.value)}
+                    className="rounded-xl border border-ink-200 px-2.5 py-1.5 text-xs font-bold text-ink-800 bg-white"
+                  />
+                  <span className="text-xs font-bold text-ink-400">→</span>
+                  <input
+                    type="date"
+                    value={payEndDate}
+                    onChange={(e) => setPayEndDate(e.target.value)}
+                    className="rounded-xl border border-ink-200 px-2.5 py-1.5 text-xs font-bold text-ink-800 bg-white"
+                  />
+                </div>
+              )}
+
               <Button type="button" onClick={handleGeneratePayroll} disabled={payLoading}>
-                <RefreshCw size={14} className={payLoading ? 'animate-spin' : ''} /> Generate Monthly Payroll
+                <RefreshCw size={14} className={payLoading ? 'animate-spin' : ''} /> Generate Payroll
               </Button>
               <span className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-900">
-                Service Charge Pool ({payMonth}): {ETB(serviceChargePool)}
+                Service Charge Pool ({payMode === 'range' ? `${payStartDate} to ${payEndDate}` : payMonth}): {ETB(serviceChargePool)}
               </span>
             </div>
             <ExportDropdown
