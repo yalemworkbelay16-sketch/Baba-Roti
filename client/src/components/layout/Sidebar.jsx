@@ -361,7 +361,7 @@ const Sidebar = ({
     location.pathname.startsWith('/users') ||
     location.pathname.startsWith('/employees') ||
     location.pathname.startsWith('/activity-log');
-  const onSubsystem = ['/pos', '/captain-order', '/cash-sales'].some((p) =>
+  const onSubsystem = ['/pos', '/captain-order', '/cash-sales', '/hr'].some((p) =>
     location.pathname.startsWith(p)
   );
 
@@ -556,6 +556,7 @@ const Sidebar = ({
     canSeeNav('captainOrder') && { to: '/captain-order', label: t('nav.captainOrder'), icon: ReceiptLongRoundedIcon },
     canSeeNav('cashSales') && { to: '/cash-sales', label: t('nav.cashSales'), icon: PaidRoundedIcon },
     canSeeNav('pos') && { to: '/pos', label: t('nav.pos'), icon: PointOfSaleRoundedIcon },
+    canSeeNav('hr') && { to: '/hr', label: 'HR Management', icon: PeopleAltRoundedIcon },
     canSeeNav('digitalMenu') && { to: '/menu', label: t('nav.digitalMenu'), icon: MenuBookRoundedIcon },
   ].filter(Boolean);
 
@@ -820,6 +821,9 @@ const Sidebar = ({
                 )}
                 {canSeeNav('pos') && (
                   <SubLink to="/pos" label={t('nav.pos')} icon={PointOfSaleRoundedIcon} onClick={onClose} />
+                )}
+                {canSeeNav('hr') && (
+                  <SubLink to="/hr" label="HR Management" icon={PeopleAltRoundedIcon} onClick={onClose} />
                 )}
                 {canSeeNav('digitalMenu') && (
                   <SubLink

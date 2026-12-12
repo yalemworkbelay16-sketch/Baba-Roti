@@ -1,0 +1,290 @@
+const asyncHandler = require('express-async-handler');
+const Employee = require('../models/Employee');
+const HRAttendance = require('../models/HRAttendance');
+const HRLeave = require('../models/HRLeave');
+const HRPayroll = require('../models/HRPayroll');
+
+function todayYMD() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function currentYM() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// ── GET /api/hr/overview ──────────────────────────────────────────────
+const getHROverview = asyncHandler(async (req, res) => {
+  const date = req.query.date || todayYMD();
+  const month = req.query.month || currentYM();
+
+  const [activeEmployees, todayAttendance, pendingLeaves, monthPayrolls] = await Promise.all([
+    Employee.countDocuments({ status: 'active' }),
+    HRAttendance.find({ date }).lean(),
+    HRLeave.countDocuments({ status: 'pending' }),
+    HRPayroll.find({ month }).lean(),
+  ]);
+
+  const presentToday = todayAttendance.filter((a) => a.status === 'present' || a.status === 'late').length;
+  const absentToday = todayAttendance.filter((a) => a.status === 'absent').length;
+  const onLeaveToday = todayAttendance.filter((a) => a.status === 'leave').length;
+  const monthlyPayrollTotal = monthPayrolls.reduce((s, p) => s + Number(p.netPay || 0), 0);
+
+  res.json({
+    date,
+    month,
+    activeEmployees,
+    presentToday,
+    absentToday,
+    onLeaveToday,
+    pendingLeaves,
+    monthlyPayrollTotal,
+  });
+});
+
+// ── ATTENDANCE ────────────────────────────────────────────────────────
+const getAttendance = asyncHandler(async (req, res) => {
+  const date = req.query.date || todayYMD();
+  const records = await HRAttendance.find({ date }).sort({ employeeName: 1 }).lean();
+  res.json({ date, records });
+});
+
+const upsertAttendance = asyncHandler(async (req, res) => {
+  const { employeeId, date, shift = 'Full Day', status = 'present', checkIn = '08:00', checkOut = '17:00', notes = '' } = req.body;
+  if (!employeeId || !date) {
+    res.status(400);
+    throw new Error('Employee and date are required.');
+  }
+  const emp = await Employee.findById(employeeId).lean();
+  if (!emp) {
+    res.status(404);
+    throw new Error('Employee not found.');
+  }
+  const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+
+  const doc = await HRAttendance.findOneAndUpdate(
+    { employee: emp._id, date },
+    {
+      $set: {
+        employee: emp._id,
+        employeeName,
+        department: emp.department || '',
+        date,
+        shift,
+        status,
+        checkIn: status === 'absent' || status === 'leave' ? '' : checkIn,
+        checkOut: status === 'absent' || status === 'leave' ? '' : checkOut,
+        notes: String(notes || '').trim(),
+        recordedBy: req.user?._id || null,
+        recordedByName: req.user?.name || 'Admin',
+      },
+    },
+    { upsert: true, new: true }
+  );
+
+  res.json(doc);
+});
+
+const bulkMarkAttendance = asyncHandler(async (req, res) => {
+  const { date = todayYMD(), status = 'present', shift = 'Full Day' } = req.body;
+  const employees = await Employee.find({ status: 'active' }).lean();
+  if (!employees.length) {
+    return res.json({ count: 0, records: [] });
+  }
+
+  const ops = employees.map((emp) => {
+    const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+    return {
+      updateOne: {
+        filter: { employee: emp._id, date },
+        update: {
+          $set: {
+            employee: emp._id,
+            employeeName,
+            department: emp.department || '',
+            date,
+            shift,
+            status,
+            checkIn: status === 'absent' || status === 'leave' ? '' : '08:00',
+            checkOut: status === 'absent' || status === 'leave' ? '' : '17:00',
+            recordedBy: req.user?._id || null,
+            recordedByName: req.user?.name || 'Admin',
+          },
+        },
+        upsert: true,
+      },
+    };
+  });
+
+  await HRAttendance.bulkWrite(ops);
+  const records = await HRAttendance.find({ date }).sort({ employeeName: 1 }).lean();
+  res.json({ count: records.length, records });
+});
+
+// ── LEAVE REQUESTS ────────────────────────────────────────────────────
+const getLeaves = asyncHandler(async (req, res) => {
+  const { status } = req.query;
+  const filter = {};
+  if (status && status !== 'all') filter.status = status;
+  const leaves = await HRLeave.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  res.json(leaves);
+});
+
+const createLeave = asyncHandler(async (req, res) => {
+  const { employeeId, leaveType = 'annual', startDate, endDate, reason = '' } = req.body;
+  if (!employeeId || !startDate || !endDate) {
+    res.status(400);
+    throw new Error('Employee, start date, and end date are required.');
+  }
+  const emp = await Employee.findById(employeeId).lean();
+  if (!emp) {
+    res.status(404);
+    throw new Error('Employee not found.');
+  }
+  const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+  const s = new Date(startDate);
+  const e = new Date(endDate);
+  const diffDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+
+  const leave = await HRLeave.create({
+    employee: emp._id,
+    employeeName,
+    department: emp.department || '',
+    leaveType,
+    startDate,
+    endDate,
+    days: Number.isFinite(diffDays) ? diffDays : 1,
+    reason: String(reason || '').trim(),
+    status: 'pending',
+  });
+
+  res.status(201).json(leave);
+});
+
+const reviewLeave = asyncHandler(async (req, res) => {
+  const { status, reviewNote = '' } = req.body;
+  if (!['approved', 'rejected', 'pending'].includes(status)) {
+    res.status(400);
+    throw new Error('Invalid leave status.');
+  }
+  const leave = await HRLeave.findById(req.params.id);
+  if (!leave) {
+    res.status(404);
+    throw new Error('Leave request not found.');
+  }
+  leave.status = status;
+  leave.reviewNote = String(reviewNote || '').trim();
+  leave.reviewedBy = req.user?._id || null;
+  leave.reviewedByName = req.user?.name || 'Admin';
+  leave.reviewedAt = new Date();
+  await leave.save();
+  res.json(leave);
+});
+
+const deleteLeave = asyncHandler(async (req, res) => {
+  const leave = await HRLeave.findById(req.params.id);
+  if (!leave) {
+    res.status(404);
+    throw new Error('Leave request not found.');
+  }
+  await leave.deleteOne();
+  res.json({ ok: true });
+});
+
+// ── PAYROLL ───────────────────────────────────────────────────────────
+const getPayroll = asyncHandler(async (req, res) => {
+  const month = req.query.month || currentYM();
+  const rows = await HRPayroll.find({ month }).sort({ employeeName: 1 }).lean();
+  res.json({ month, records: rows });
+});
+
+const generateMonthlyPayroll = asyncHandler(async (req, res) => {
+  const month = req.body.month || currentYM();
+  const employees = await Employee.find({ status: 'active' }).lean();
+  if (!employees.length) {
+    return res.json({ month, records: [] });
+  }
+
+  for (const emp of employees) {
+    const existing = await HRPayroll.findOne({ employee: emp._id, month });
+    if (existing) continue;
+    const baseSalary = Number(emp.salary || 0);
+    const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+    await HRPayroll.create({
+      employee: emp._id,
+      employeeName,
+      department: emp.department || '',
+      position: emp.position || '',
+      month,
+      baseSalary,
+      overtimePay: 0,
+      bonus: 0,
+      deductions: 0,
+      advance: 0,
+      netPay: baseSalary,
+      status: 'draft',
+      generatedBy: req.user?._id || null,
+    });
+  }
+
+  const records = await HRPayroll.find({ month }).sort({ employeeName: 1 }).lean();
+  res.json({ month, records });
+});
+
+const updatePayroll = asyncHandler(async (req, res) => {
+  const row = await HRPayroll.findById(req.params.id);
+  if (!row) {
+    res.status(404);
+    throw new Error('Payroll record not found.');
+  }
+
+  const fields = ['baseSalary', 'overtimePay', 'bonus', 'deductions', 'advance'];
+  for (const f of fields) {
+    if (req.body[f] !== undefined) {
+      row[f] = Math.max(0, Number(req.body[f]) || 0);
+    }
+  }
+  if (req.body.notes !== undefined) row.notes = String(req.body.notes || '').trim();
+  if (['draft', 'approved', 'paid'].includes(req.body.status)) {
+    row.status = req.body.status;
+    if (req.body.status === 'paid' && !row.paidAt) row.paidAt = new Date();
+  }
+
+  row.netPay = Math.max(
+    0,
+    Number(row.baseSalary || 0) +
+      Number(row.overtimePay || 0) +
+      Number(row.bonus || 0) -
+      Number(row.deductions || 0) -
+      Number(row.advance || 0)
+  );
+
+  await row.save();
+  res.json(row);
+});
+
+const deletePayroll = asyncHandler(async (req, res) => {
+  const row = await HRPayroll.findById(req.params.id);
+  if (!row) {
+    res.status(404);
+    throw new Error('Payroll record not found.');
+  }
+  await row.deleteOne();
+  res.json({ ok: true });
+});
+
+module.exports = {
+  getHROverview,
+  getAttendance,
+  upsertAttendance,
+  bulkMarkAttendance,
+  getLeaves,
+  createLeave,
+  reviewLeave,
+  deleteLeave,
+  getPayroll,
+  generateMonthlyPayroll,
+  updatePayroll,
+  deletePayroll,
+};
