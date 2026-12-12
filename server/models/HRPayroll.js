@@ -8,6 +8,7 @@ const hrPayrollSchema = new mongoose.Schema(
     position: { type: String, trim: true, default: '' },
     month: { type: String, required: true, trim: true }, // YYYY-MM
     baseSalary: { type: Number, default: 0, min: 0 },
+    serviceChargeShare: { type: Number, default: 0, min: 0 },
     overtimePay: { type: Number, default: 0, min: 0 },
     bonus: { type: Number, default: 0, min: 0 },
     deductions: { type: Number, default: 0, min: 0 },

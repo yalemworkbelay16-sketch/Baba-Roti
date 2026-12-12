@@ -3,6 +3,33 @@ const Employee = require('../models/Employee');
 const HRAttendance = require('../models/HRAttendance');
 const HRLeave = require('../models/HRLeave');
 const HRPayroll = require('../models/HRPayroll');
+const POSOrder = require('../models/POSOrder');
+const CaptainOrder = require('../models/CaptainOrder');
+
+async function getMonthlyServiceChargePool(month) {
+  const [yr, mo] = String(month || currentYM()).split('-').map(Number);
+  if (!yr || !mo) return 0;
+  const start = new Date(yr, mo - 1, 1, 0, 0, 0, 0);
+  const end = new Date(yr, mo, 0, 23, 59, 59, 999);
+
+  const [posRows, capRows] = await Promise.all([
+    POSOrder.find({
+      createdAt: { $gte: start, $lte: end },
+      status: { $nin: ['voided', 'cancelled'] },
+      serviceCharge: { $gt: 0 },
+    }).select('serviceCharge').lean(),
+    CaptainOrder.find({
+      createdAt: { $gte: start, $lte: end },
+      status: { $in: ['paid', 'billed'] },
+      cashSaleRef: null,
+      serviceCharge: { $gt: 0 },
+    }).select('serviceCharge').lean(),
+  ]);
+
+  const posSum = posRows.reduce((s, r) => s + Number(r.serviceCharge || 0), 0);
+  const capSum = capRows.reduce((s, r) => s + Number(r.serviceCharge || 0), 0);
+  return Number((posSum + capSum).toFixed(2));
+}
 
 function todayYMD() {
   const d = new Date();
@@ -195,16 +222,24 @@ const deleteLeave = asyncHandler(async (req, res) => {
 // ── PAYROLL ───────────────────────────────────────────────────────────
 const getPayroll = asyncHandler(async (req, res) => {
   const month = req.query.month || currentYM();
-  const rows = await HRPayroll.find({ month }).sort({ employeeName: 1 }).lean();
-  res.json({ month, records: rows });
+  const [rows, serviceChargePool] = await Promise.all([
+    HRPayroll.find({ month }).sort({ employeeName: 1 }).lean(),
+    getMonthlyServiceChargePool(month),
+  ]);
+  res.json({ month, serviceChargePool, records: rows });
 });
 
 const generateMonthlyPayroll = asyncHandler(async (req, res) => {
   const month = req.body.month || currentYM();
-  const employees = await Employee.find({ status: 'active' }).lean();
+  const [employees, serviceChargePool] = await Promise.all([
+    Employee.find({ status: 'active' }).lean(),
+    getMonthlyServiceChargePool(month),
+  ]);
   if (!employees.length) {
-    return res.json({ month, records: [] });
+    return res.json({ month, serviceChargePool, records: [] });
   }
+
+  const perEmployeeSC = Number((serviceChargePool / employees.length).toFixed(2));
 
   for (const emp of employees) {
     const existing = await HRPayroll.findOne({ employee: emp._id, month });
@@ -218,18 +253,19 @@ const generateMonthlyPayroll = asyncHandler(async (req, res) => {
       position: emp.position || '',
       month,
       baseSalary,
+      serviceChargeShare: perEmployeeSC,
       overtimePay: 0,
       bonus: 0,
       deductions: 0,
       advance: 0,
-      netPay: baseSalary,
+      netPay: Number((baseSalary + perEmployeeSC).toFixed(2)),
       status: 'draft',
       generatedBy: req.user?._id || null,
     });
   }
 
   const records = await HRPayroll.find({ month }).sort({ employeeName: 1 }).lean();
-  res.json({ month, records });
+  res.json({ month, serviceChargePool, records });
 });
 
 const updatePayroll = asyncHandler(async (req, res) => {
@@ -239,7 +275,7 @@ const updatePayroll = asyncHandler(async (req, res) => {
     throw new Error('Payroll record not found.');
   }
 
-  const fields = ['baseSalary', 'overtimePay', 'bonus', 'deductions', 'advance'];
+  const fields = ['baseSalary', 'serviceChargeShare', 'overtimePay', 'bonus', 'deductions', 'advance'];
   for (const f of fields) {
     if (req.body[f] !== undefined) {
       row[f] = Math.max(0, Number(req.body[f]) || 0);
@@ -254,6 +290,7 @@ const updatePayroll = asyncHandler(async (req, res) => {
   row.netPay = Math.max(
     0,
     Number(row.baseSalary || 0) +
+      Number(row.serviceChargeShare || 0) +
       Number(row.overtimePay || 0) +
       Number(row.bonus || 0) -
       Number(row.deductions || 0) -

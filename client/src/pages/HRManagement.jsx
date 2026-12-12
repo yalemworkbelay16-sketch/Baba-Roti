@@ -76,6 +76,7 @@ export default function HRManagement() {
   // Payroll state
   const [payMonth, setPayMonth] = useState(currentYM);
   const [payrolls, setPayrolls] = useState([]);
+  const [serviceChargePool, setServiceChargePool] = useState(0);
   const [payLoading, setPayLoading] = useState(false);
   const [payDrafts, setPayDrafts] = useState({});
 
@@ -127,9 +128,11 @@ export default function HRManagement() {
       const { data } = await api.get('/hr/payroll', { params: { month: payMonth } });
       const list = Array.isArray(data?.records) ? data.records : [];
       setPayrolls(list);
+      setServiceChargePool(Number(data?.serviceChargePool || 0));
       const drafts = {};
       list.forEach((p) => {
         drafts[p._id] = {
+          serviceChargeShare: p.serviceChargeShare ?? 0,
           overtimePay: p.overtimePay ?? 0,
           bonus: p.bonus ?? 0,
           deductions: p.deductions ?? 0,
@@ -248,9 +251,11 @@ export default function HRManagement() {
       const { data } = await api.post('/hr/payroll/generate', { month: payMonth });
       const list = Array.isArray(data?.records) ? data.records : [];
       setPayrolls(list);
+      setServiceChargePool(Number(data?.serviceChargePool || 0));
       const drafts = {};
       list.forEach((p) => {
         drafts[p._id] = {
+          serviceChargeShare: p.serviceChargeShare ?? 0,
           overtimePay: p.overtimePay ?? 0,
           bonus: p.bonus ?? 0,
           deductions: p.deductions ?? 0,
@@ -302,6 +307,7 @@ export default function HRManagement() {
       <table>
         <tr><th>Description</th><th class="right">Amount (ETB)</th></tr>
         <tr><td>Base Salary</td><td class="right">${Number(row.baseSalary || 0).toFixed(2)}</td></tr>
+        <tr><td>Service Charge Share (+)</td><td class="right">${Number(row.serviceChargeShare || 0).toFixed(2)}</td></tr>
         <tr><td>Overtime Pay (+)</td><td class="right">${Number(row.overtimePay || 0).toFixed(2)}</td></tr>
         <tr><td>Bonus (+)</td><td class="right">${Number(row.bonus || 0).toFixed(2)}</td></tr>
         <tr><td>Deductions (-)</td><td class="right">-${Number(row.deductions || 0).toFixed(2)}</td></tr>
@@ -333,6 +339,7 @@ export default function HRManagement() {
         Position: p.position || '—',
         Month: p.month,
         'Base Salary': Number(p.baseSalary || 0).toFixed(2),
+        'Service Charge': Number(p.serviceChargeShare || 0).toFixed(2),
         Overtime: Number(p.overtimePay || 0).toFixed(2),
         Bonus: Number(p.bonus || 0).toFixed(2),
         Deductions: Number(p.deductions || 0).toFixed(2),
@@ -637,6 +644,9 @@ export default function HRManagement() {
               <Button type="button" onClick={handleGeneratePayroll} disabled={payLoading}>
                 <RefreshCw size={14} className={payLoading ? 'animate-spin' : ''} /> Generate Monthly Payroll
               </Button>
+              <span className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-900">
+                Service Charge Pool ({payMonth}): {ETB(serviceChargePool)}
+              </span>
             </div>
             <ExportDropdown
               data={payrollExportData}
@@ -646,6 +656,7 @@ export default function HRManagement() {
                 { header: 'Employee', accessor: 'Employee' },
                 { header: 'Dept', accessor: 'Department' },
                 { header: 'Base', accessor: 'Base Salary', align: 'right' },
+                { header: 'Svc Chg', accessor: 'Service Charge', align: 'right' },
                 { header: 'OT', accessor: 'Overtime', align: 'right' },
                 { header: 'Bonus', accessor: 'Bonus', align: 'right' },
                 { header: 'Deductions', accessor: 'Deductions', align: 'right' },
@@ -666,6 +677,7 @@ export default function HRManagement() {
                   <tr className="border-b border-ink-200 text-ink-500 uppercase text-[11px]">
                     <th className="py-2.5 px-2">Employee</th>
                     <th className="py-2.5 px-2">Base</th>
+                    <th className="py-2.5 px-2">Service Chg</th>
                     <th className="py-2.5 px-2">Overtime</th>
                     <th className="py-2.5 px-2">Bonus</th>
                     <th className="py-2.5 px-2">Deductions</th>
@@ -681,6 +693,7 @@ export default function HRManagement() {
                     const liveNet = Math.max(
                       0,
                       Number(row.baseSalary || 0) +
+                        Number(d.serviceChargeShare || 0) +
                         Number(d.overtimePay || 0) +
                         Number(d.bonus || 0) -
                         Number(d.deductions || 0) -
@@ -693,7 +706,7 @@ export default function HRManagement() {
                           <div className="text-[10px] font-normal text-ink-400">{row.department || row.position || ''}</div>
                         </td>
                         <td className="py-2.5 px-2 font-semibold">{Number(row.baseSalary || 0).toFixed(0)}</td>
-                        {['overtimePay', 'bonus', 'deductions', 'advance'].map((field) => (
+                        {['serviceChargeShare', 'overtimePay', 'bonus', 'deductions', 'advance'].map((field) => (
                           <td key={field} className="py-2.5 px-2">
                             <input
                               type="number"
