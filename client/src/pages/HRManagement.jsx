@@ -15,6 +15,10 @@ import {
   Save,
   UserCheck,
   Briefcase,
+  Upload,
+  FileText,
+  Pencil,
+  ExternalLink,
 } from 'lucide-react';
 import api from '../api/axios';
 import Card from '../components/ui/Card';
@@ -79,6 +83,126 @@ export default function HRManagement() {
   const [serviceChargePool, setServiceChargePool] = useState(0);
   const [payLoading, setPayLoading] = useState(false);
   const [payDrafts, setPayDrafts] = useState({});
+
+  // Employee Registration / Edit Modal (International HR Standard)
+  const emptyEmpForm = {
+    employeeId: '',
+    firstName: '',
+    lastName: '',
+    gender: '',
+    dateOfBirth: '',
+    nationalId: '',
+    phone: '',
+    email: '',
+    address: '',
+    department: 'Kitchen',
+    position: '',
+    employmentType: 'Full-Time',
+    hireDate: todayYMD(),
+    salary: '',
+    bankName: '',
+    bankAccount: '',
+    status: 'active',
+    emergencyContact: { name: '', relationship: '', phone: '' },
+    documents: [],
+  };
+  const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [editingEmpId, setEditingEmpId] = useState(null);
+  const [empForm, setEmpForm] = useState(emptyEmpForm);
+  const [empSaving, setEmpSaving] = useState(false);
+  const [docUploading, setDocUploading] = useState(false);
+  const [docTypeToUpload, setDocTypeToUpload] = useState('Education / Learning');
+
+  const openCreateEmployee = () => {
+    setEditingEmpId(null);
+    setEmpForm(emptyEmpForm);
+    setEmpModalOpen(true);
+  };
+
+  const openEditEmployee = (emp) => {
+    setEditingEmpId(emp._id);
+    setEmpForm({
+      employeeId: emp.employeeId || '',
+      firstName: emp.firstName || '',
+      lastName: emp.lastName || '',
+      gender: emp.gender || '',
+      dateOfBirth: emp.dateOfBirth ? String(emp.dateOfBirth).slice(0, 10) : '',
+      nationalId: emp.nationalId || '',
+      phone: emp.phone || '',
+      email: emp.email || '',
+      address: emp.address || '',
+      department: emp.department || 'Kitchen',
+      position: emp.position || '',
+      employmentType: emp.employmentType || 'Full-Time',
+      hireDate: emp.hireDate ? String(emp.hireDate).slice(0, 10) : todayYMD(),
+      salary: emp.salary ?? '',
+      bankName: emp.bankName || '',
+      bankAccount: emp.bankAccount || '',
+      status: emp.status || 'active',
+      emergencyContact: {
+        name: emp.emergencyContact?.name || '',
+        relationship: emp.emergencyContact?.relationship || '',
+        phone: emp.emergencyContact?.phone || '',
+      },
+      documents: Array.isArray(emp.documents) ? emp.documents : [],
+    });
+    setEmpModalOpen(true);
+  };
+
+  const handleUploadHrDoc = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDocUploading(true);
+    setError('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const { data } = await api.post('/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const url = data?.url || data?.filePath || data?.path;
+      if (url) {
+        setEmpForm((f) => ({
+          ...f,
+          documents: [
+            ...(f.documents || []),
+            { docType: docTypeToUpload, title: file.name, url, uploadedAt: new Date().toISOString() },
+          ],
+        }));
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Document upload failed.');
+    } finally {
+      setDocUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveEmployee = async (e) => {
+    e.preventDefault();
+    setEmpSaving(true);
+    setError('');
+    try {
+      const payload = {
+        ...empForm,
+        salary: Number(empForm.salary) || 0,
+      };
+      if (editingEmpId) {
+        await api.put(`/employees/${editingEmpId}`, payload);
+        showToast(`Updated ${empForm.firstName} ${empForm.lastName}`);
+      } else {
+        await api.post('/employees', payload);
+        showToast(`Registered ${empForm.firstName} ${empForm.lastName}`);
+      }
+      setEmpModalOpen(false);
+      loadEmployees();
+      loadOverview();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save employee.');
+    } finally {
+      setEmpSaving(false);
+    }
+  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -455,12 +579,13 @@ export default function HRManagement() {
             Attendance &amp; shifts, leave approvals, monthly payroll, and staff directory
           </p>
         </div>
-        <Link
-          to="/employees"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-3.5 py-2 text-xs font-bold text-ink-700 hover:bg-ink-50 shadow-2xs self-start sm:self-auto"
+        <button
+          type="button"
+          onClick={openCreateEmployee}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-xs self-start sm:self-auto cursor-pointer"
         >
-          <Users size={14} /> Manage Employee Profiles
-        </Link>
+          <Plus size={15} /> Register New Employee
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -870,7 +995,7 @@ export default function HRManagement() {
       {/* TAB 4: STAFF DIRECTORY */}
       {tab === 'directory' && (
         <Card>
-          <div className="flex items-center justify-between gap-3 pb-4 border-b border-ink-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-ink-100">
             <div className="relative w-full max-w-xs">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
@@ -881,21 +1006,48 @@ export default function HRManagement() {
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-ink-200"
               />
             </div>
-            <Link to="/employees" className="text-xs font-bold text-blue-600 hover:underline">
-              Edit in Employees →
-            </Link>
+            <Button type="button" onClick={openCreateEmployee}>
+              <Plus size={14} /> Register New Employee
+            </Button>
           </div>
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {filteredEmployees.map((emp) => (
-              <div key={emp._id} className="rounded-xl border border-ink-200 p-3.5 bg-white space-y-1">
-                <p className="font-bold text-sm text-ink-900">
-                  {emp.firstName} {emp.lastName}
-                </p>
-                <p className="text-xs text-ink-500">
-                  {emp.position || 'Staff'} &bull; {emp.department || 'General'}
-                </p>
-                <p className="text-xs text-ink-600">📱 {emp.phone || '—'}</p>
+              <div key={emp._id} className="rounded-xl border border-ink-200 p-3.5 bg-white space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-sm text-ink-900">
+                      {emp.firstName} {emp.lastName}
+                    </p>
+                    <p className="text-xs text-ink-500">
+                      {emp.position || 'Staff'} &bull; {emp.department || 'General'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditEmployee(emp)}
+                    className="p-1.5 rounded-lg border border-ink-200 text-ink-600 hover:bg-ink-50 cursor-pointer"
+                    title="Edit & Documents"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </div>
+                <p className="text-xs text-ink-600">📱 {emp.phone || '—'} &bull; {emp.employmentType || 'Full-Time'}</p>
                 <p className="text-xs font-bold text-emerald-700">Base Salary: {ETB(emp.salary || 0)}</p>
+                {Array.isArray(emp.documents) && emp.documents.length > 0 && (
+                  <div className="pt-1.5 border-t border-ink-100 flex flex-wrap gap-1.5">
+                    {emp.documents.map((d, i) => (
+                      <a
+                        key={i}
+                        href={d.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold hover:bg-blue-100"
+                      >
+                        <FileText size={10} /> {d.docType} <ExternalLink size={9} />
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -981,6 +1133,203 @@ export default function HRManagement() {
                 Cancel
               </Button>
               <Button type="submit">Submit Leave</Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* INTERNATIONAL HR EMPLOYEE REGISTRATION & DOCUMENTS MODAL */}
+      {empModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setEmpModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveEmployee}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-5 sm:p-6 w-full max-w-2xl max-h-[90dvh] overflow-y-auto space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-ink-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-ink-900">
+                  {editingEmpId ? 'Edit Employee HR Profile' : 'Register New Employee (International HR Standard)'}
+                </h3>
+                <p className="text-xs text-ink-500">
+                  Personal details, contract &amp; salary, emergency contact, and learning/ID documents
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmpModalOpen(false)}
+                className="text-xs font-bold text-ink-400 hover:text-ink-700 px-2 py-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* 1. Personal Information */}
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">1. Personal Information</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">First Name *</label>
+                  <input type="text" required value={empForm.firstName} onChange={(e) => setEmpForm((f) => ({ ...f, firstName: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Last Name *</label>
+                  <input type="text" required value={empForm.lastName} onChange={(e) => setEmpForm((f) => ({ ...f, lastName: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Gender</label>
+                  <select value={empForm.gender} onChange={(e) => setEmpForm((f) => ({ ...f, gender: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs">
+                    <option value="">Select...</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Date of Birth</label>
+                  <input type="date" value={empForm.dateOfBirth} onChange={(e) => setEmpForm((f) => ({ ...f, dateOfBirth: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">National ID / Passport</label>
+                  <input type="text" value={empForm.nationalId} onChange={(e) => setEmpForm((f) => ({ ...f, nationalId: e.target.value }))} placeholder="ID / Passport No." className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Phone *</label>
+                  <input type="tel" required value={empForm.phone} onChange={(e) => setEmpForm((f) => ({ ...f, phone: e.target.value }))} placeholder="0911xxxxxx" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Email</label>
+                  <input type="email" value={empForm.email} onChange={(e) => setEmpForm((f) => ({ ...f, email: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Residential Address</label>
+                  <input type="text" value={empForm.address} onChange={(e) => setEmpForm((f) => ({ ...f, address: e.target.value }))} placeholder="Sub-city, Woreda, House No." className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Employment & Compensation */}
+            <div className="space-y-2.5 pt-2 border-t border-ink-100">
+              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">2. Employment &amp; Salary</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Employee ID</label>
+                  <input type="text" value={empForm.employeeId} onChange={(e) => setEmpForm((f) => ({ ...f, employeeId: e.target.value }))} placeholder="Auto or EMP-001" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Department</label>
+                  <select value={empForm.department} onChange={(e) => setEmpForm((f) => ({ ...f, department: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs">
+                    {['Kitchen', 'Bar', 'Main Store', 'Dining & Service', 'Cashier & Billing', 'Finance', 'Human Resources', 'Management', 'Maintenance', 'Security', 'Other'].map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Position / Job Title</label>
+                  <input type="text" value={empForm.position} onChange={(e) => setEmpForm((f) => ({ ...f, position: e.target.value }))} placeholder="e.g. Chef, Waiter" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Employment Type</label>
+                  <select value={empForm.employmentType} onChange={(e) => setEmpForm((f) => ({ ...f, employmentType: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs">
+                    <option value="Full-Time">Full-Time</option>
+                    <option value="Part-Time">Part-Time</option>
+                    <option value="Contract">Contract</option>
+                    <option value="Probation">Probation</option>
+                    <option value="Intern">Intern</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Hire Date</label>
+                  <input type="date" value={empForm.hireDate} onChange={(e) => setEmpForm((f) => ({ ...f, hireDate: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Base Salary (ETB)</label>
+                  <input type="number" min="0" value={empForm.salary} onChange={(e) => setEmpForm((f) => ({ ...f, salary: e.target.value }))} placeholder="0.00" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Bank Name</label>
+                  <input type="text" value={empForm.bankName} onChange={(e) => setEmpForm((f) => ({ ...f, bankName: e.target.value }))} placeholder="e.g. CBE, Awash" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Bank Account No.</label>
+                  <input type="text" value={empForm.bankAccount} onChange={(e) => setEmpForm((f) => ({ ...f, bankAccount: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Status</label>
+                  <select value={empForm.status} onChange={(e) => setEmpForm((f) => ({ ...f, status: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs">
+                    <option value="active">Active</option>
+                    <option value="on_leave">On Leave</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Emergency Contact */}
+            <div className="space-y-2.5 pt-2 border-t border-ink-100">
+              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">3. Emergency Contact</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input type="text" value={empForm.emergencyContact.name} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, name: e.target.value } }))} placeholder="Contact Name" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                <input type="text" value={empForm.emergencyContact.relationship} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, relationship: e.target.value } }))} placeholder="Relationship (e.g. Spouse)" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                <input type="tel" value={empForm.emergencyContact.phone} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, phone: e.target.value } }))} placeholder="Emergency Phone" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            {/* 4. Learning & HR Documents Upload */}
+            <div className="space-y-2.5 pt-2 border-t border-ink-100">
+              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">
+                4. Learning Certificates &amp; Necessary HR Documents
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={docTypeToUpload}
+                  onChange={(e) => setDocTypeToUpload(e.target.value)}
+                  className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-semibold"
+                >
+                  <option value="Education / Learning">Education / Learning Certificate</option>
+                  <option value="National ID / Passport">National ID / Passport</option>
+                  <option value="CV / Resume">CV / Resume</option>
+                  <option value="Employment Contract">Employment Contract</option>
+                  <option value="Medical Clearance">Medical Clearance</option>
+                  <option value="Police Clearance">Police Clearance</option>
+                  <option value="Other">Other Document</option>
+                </select>
+                <label className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 px-3 py-1.5 text-xs font-bold cursor-pointer">
+                  <Upload size={13} />
+                  <span>{docUploading ? 'Uploading...' : 'Upload File'}</span>
+                  <input type="file" className="hidden" onChange={handleUploadHrDoc} disabled={docUploading} />
+                </label>
+              </div>
+              {empForm.documents.length > 0 && (
+                <div className="space-y-1.5">
+                  {empForm.documents.map((d, idx) => (
+                    <div key={idx} className="flex items-center justify-between rounded-lg bg-ink-50 border border-ink-200 px-3 py-1.5 text-xs">
+                      <a href={d.url} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline flex items-center gap-1.5">
+                        <FileText size={13} /> [{d.docType}] {d.title}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setEmpForm((f) => ({ ...f, documents: f.documents.filter((_, i) => i !== idx) }))}
+                        className="text-red-500 hover:text-red-700 font-bold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-ink-100">
+              <Button type="button" variant="outline" onClick={() => setEmpModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={empSaving}>
+                {empSaving ? 'Saving...' : editingEmpId ? 'Save Changes' : 'Register Employee'}
+              </Button>
             </div>
           </form>
         </div>

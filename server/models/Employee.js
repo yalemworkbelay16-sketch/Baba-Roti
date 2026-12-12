@@ -41,6 +41,32 @@ const employeeSchema = new mongoose.Schema(
     status: { type: String, enum: ['active', 'inactive', 'on_leave'], default: 'active' },
     notes: { type: String, trim: true, default: '' },
     photoUrl: { type: String, trim: true, default: '' },   // 3x4 portrait employee photo
+    // International HR Profile & Documents
+    gender: { type: String, enum: ['', 'Male', 'Female', 'Other'], default: '' },
+    dateOfBirth: { type: Date, default: null },
+    nationalId: { type: String, trim: true, default: '' },
+    address: { type: String, trim: true, default: '' },
+    employmentType: {
+      type: String,
+      enum: ['Full-Time', 'Part-Time', 'Contract', 'Probation', 'Intern'],
+      default: 'Full-Time',
+    },
+    salary: { type: Number, default: 0, min: 0 },
+    bankName: { type: String, trim: true, default: '' },
+    bankAccount: { type: String, trim: true, default: '' },
+    emergencyContact: {
+      name: { type: String, trim: true, default: '' },
+      relationship: { type: String, trim: true, default: '' },
+      phone: { type: String, trim: true, default: '' },
+    },
+    documents: [
+      {
+        docType: { type: String, trim: true, default: 'Other' }, // National ID | Education / Learning | Contract | Medical | Police Clearance | Other
+        title: { type: String, trim: true, default: '' },
+        url: { type: String, trim: true, required: true },
+        uploadedAt: { type: Date, default: Date.now },
+      },
+    ],
     // Allowed staff meal / consumption items and daily limits
     mealsDisabled: { type: Boolean, default: false }, // True = explicitly restricted from ALL staff meals
     allowedProducts: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
