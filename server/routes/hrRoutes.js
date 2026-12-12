@@ -14,7 +14,11 @@ const {
   generateMonthlyPayroll,
   updatePayroll,
   deletePayroll,
+  getPublicPayslip,
 } = require('../controllers/hrController');
+
+// Public QR-scan electronic payslip route
+router.get('/payslip/:id', getPublicPayslip);
 
 router.use(protect);
 

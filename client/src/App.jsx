@@ -27,6 +27,7 @@ import CaptainOrder from './pages/CaptainOrder';
 import CashSales from './pages/CashSales';
 import DigitalMenu from './pages/DigitalMenu';
 import HRManagement from './pages/HRManagement';
+import ElectronicPayslip from './pages/ElectronicPayslip';
 import InformationPortal from './pages/InformationPortal';
 import ErrorBoundary from './components/ErrorBoundary';
 import { SessionTimeoutProvider } from './context/SessionTimeoutContext';
@@ -48,6 +49,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/menu" element={<DigitalMenu />} />
+          <Route path="/payslip/:id" element={<ElectronicPayslip />} />
 
           <Route
             element={

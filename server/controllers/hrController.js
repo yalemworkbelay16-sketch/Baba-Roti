@@ -311,6 +311,33 @@ const deletePayroll = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── PUBLIC ELECTRONIC PAYSLIP (QR Scan) ───────────────────────────────
+const getPublicPayslip = asyncHandler(async (req, res) => {
+  const row = await HRPayroll.findById(req.params.id).lean();
+  if (!row) {
+    res.status(404);
+    throw new Error('Payslip not found.');
+  }
+  res.json({
+    _id: row._id,
+    slipNo: `PAY-${String(row.month || '').replace('-', '')}-${String(row._id).slice(-4).toUpperCase()}`,
+    employeeName: row.employeeName,
+    department: row.department || '—',
+    position: row.position || '—',
+    month: row.month,
+    baseSalary: Number(row.baseSalary || 0),
+    serviceChargeShare: Number(row.serviceChargeShare || 0),
+    overtimePay: Number(row.overtimePay || 0),
+    bonus: Number(row.bonus || 0),
+    deductions: Number(row.deductions || 0),
+    advance: Number(row.advance || 0),
+    netPay: Number(row.netPay || 0),
+    status: row.status || 'draft',
+    paidAt: row.paidAt || null,
+    createdAt: row.createdAt,
+  });
+});
+
 module.exports = {
   getHROverview,
   getAttendance,
@@ -324,4 +351,5 @@ module.exports = {
   generateMonthlyPayroll,
   updatePayroll,
   deletePayroll,
+  getPublicPayslip,
 };

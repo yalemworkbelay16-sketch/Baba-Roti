@@ -288,10 +288,12 @@ export default function HRManagement() {
   };
 
   const handlePrintPayslip = (row) => {
-    const win = window.open('', '_blank', 'width=760,height=700');
+    const win = window.open('', '_blank', 'width=780,height=780');
     if (!win) return;
     const slipNo = `PAY-${String(row.month || '').replace('-', '')}-${String(row._id || '').slice(-4).toUpperCase()}`;
     const origin = window.location.origin;
+    const payslipUrl = `${origin}/payslip/${row._id}`;
+    const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=115x115&data=${encodeURIComponent(payslipUrl)}`;
     const grossEarnings =
       Number(row.baseSalary || 0) +
       Number(row.serviceChargeShare || 0) +
@@ -302,82 +304,110 @@ export default function HRManagement() {
     win.document.write(`
       <html><head><title>Salary Payment Slip - ${row.employeeName}</title>
       <style>
-        body { font-family: 'Segoe UI', Arial, sans-serif; padding: 36px 44px; color: #0f172a; background: #ffffff; }
-        .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-        .brand { display: flex; align-items: center; gap: 12px; }
-        .brand img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 1.5px solid #e2e8f0; }
-        .brand h2 { margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; }
-        .brand p { margin: 2px 0 0; font-size: 12px; color: #64748b; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; padding: 28px; color: #0f172a; background: #f8fafc; margin: 0; }
+        .sheet { max-width: 700px; margin: 0 auto; background: #ffffff; border-radius: 18px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 10px 30px rgba(15,23,42,0.08); }
+        .hero { background: linear-gradient(135deg, #271406 0%, #3b1f0b 60%, #1f1005 100%); color: #ffffff; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+        .brand { display: flex; align-items: center; gap: 14px; }
+        .brand img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid #fbbf24; background: #ffffff; }
+        .brand h2 { margin: 0; font-size: 21px; font-weight: 900; color: #fef3c7; }
+        .brand p { margin: 2px 0 0; font-size: 11.5px; color: #fcd34d; }
         .title-box { text-align: right; }
-        .title-box h1 { margin: 0; font-size: 24px; font-weight: 900; color: #059669; letter-spacing: 0.5px; }
-        .title-box p { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: #0f172a; font-family: monospace; }
-        .divider { height: 2px; background: #059669; margin: 14px 0 18px; }
-        .meta { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 22px; font-size: 12.5px; }
-        .meta h4 { margin: 0 0 6px; font-size: 11px; font-weight: 800; color: #64748b; letter-spacing: 0.6px; text-transform: uppercase; }
+        .badge { display: inline-block; background: rgba(16,185,129,0.2); border: 1px solid rgba(52,211,153,0.6); color: #a7f3d0; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; letter-spacing: 0.6px; }
+        .title-box p { margin: 6px 0 0; font-size: 14px; font-weight: 800; color: #fde68a; font-family: monospace; }
+        .accent-bar { height: 5px; background: linear-gradient(90deg, #f59e0b, #10b981, #f59e0b); }
+        .content { padding: 24px 28px; }
+        .meta { display: flex; justify-content: space-between; gap: 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 20px; font-size: 12.5px; }
+        .meta h4 { margin: 0 0 6px; font-size: 10px; font-weight: 800; color: #64748b; letter-spacing: 0.7px; text-transform: uppercase; }
         .meta p { margin: 2px 0; color: #334155; }
         .meta strong { color: #0f172a; }
         .meta-right { text-align: right; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        th { background: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 12px; text-align: left; }
-        td { border-bottom: 1px solid #e2e8f0; padding: 10px 12px; font-size: 13px; color: #0f172a; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+        th { background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; padding: 10px 14px; text-align: left; }
+        td { border-top: 1px solid #e2e8f0; padding: 10px 14px; font-size: 13px; color: #0f172a; }
+        .earn { color: #047857; font-weight: 600; }
+        .ded { color: #be123c; font-weight: 600; }
         .right { text-align: right; }
-        .summary { width: 300px; margin-left: auto; margin-top: 16px; font-size: 13px; }
-        .summary-row { display: flex; justify-content: space-between; padding: 5px 0; color: #64748b; }
-        .summary-total { display: flex; justify-content: space-between; padding: 10px 0 0; margin-top: 6px; border-top: 1.5px solid #0f172a; font-size: 15px; font-weight: 900; color: #0f172a; }
-        .footer { margin-top: 34px; padding-top: 14px; border-top: 1px solid #e2e8f0; font-size: 11.5px; font-style: italic; color: #64748b; }
+        .bottom-grid { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-top: 20px; }
+        .qr-box { display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; }
+        .qr-box img { width: 86px; height: 86px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; }
+        .qr-box div { font-size: 11px; color: #475569; line-height: 1.4; max-width: 170px; }
+        .qr-box strong { color: #0f172a; display: block; margin-bottom: 2px; font-size: 11.5px; }
+        .summary { width: 270px; font-size: 12.5px; }
+        .summary-row { display: flex; justify-content: space-between; padding: 4px 0; color: #64748b; }
+        .net-box { margin-top: 8px; background: linear-gradient(135deg, #059669, #0d9488); color: #ffffff; border-radius: 12px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .net-box span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #d1fae5; }
+        .net-box strong { font-size: 18px; font-weight: 900; }
+        .footer { margin-top: 22px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 11px; font-style: italic; color: #64748b; text-align: center; }
+        @media print { body { background: #ffffff; padding: 0; } .sheet { box-shadow: none; border: none; } }
       </style></head><body>
-        <div class="top">
-          <div class="brand">
-            <img src="${origin}/logo.png" onerror="this.style.display='none'" alt="Baba Roti Café" />
-            <div>
-              <h2>Baba Roti Café</h2>
-              <p>Addis Ababa, Ethiopia</p>
-              <p>HR &amp; Payroll Department</p>
+        <div class="sheet">
+          <div class="hero">
+            <div class="brand">
+              <img src="${origin}/logo.png" onerror="this.style.display='none'" alt="Baba Roti Café" />
+              <div>
+                <h2>Baba Roti Café</h2>
+                <p>Addis Ababa, Ethiopia &bull; HR &amp; Payroll Department</p>
+              </div>
+            </div>
+            <div class="title-box">
+              <span class="badge">SALARY PAYMENT SLIP</span>
+              <p>${slipNo}</p>
             </div>
           </div>
-          <div class="title-box">
-            <h1>SALARY PAYMENT SLIP</h1>
-            <p>${slipNo}</p>
+          <div class="accent-bar"></div>
+          <div class="content">
+            <div class="meta">
+              <div>
+                <h4>Paid To (Employee)</h4>
+                <p>Name: <strong>${row.employeeName}</strong></p>
+                <p>Department: <strong>${row.department || '—'}</strong></p>
+                <p>Position: <strong>${row.position || '—'}</strong></p>
+              </div>
+              <div class="meta-right">
+                <h4>Payslip Details</h4>
+                <p>Slip No.: <strong>${slipNo}</strong></p>
+                <p>Pay Month: <strong>${row.month}</strong></p>
+                <p>Date: <strong>${new Date().toLocaleDateString()}</strong></p>
+                <p>Status: <strong>${String(row.status || 'draft').toUpperCase()}</strong></p>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr><th>Description</th><th class="right">Amount</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Base Salary</td><td class="right"><strong>${Number(row.baseSalary || 0).toFixed(2)} ETB</strong></td></tr>
+                <tr><td class="earn">Service Charge Share (+)</td><td class="right earn">+${Number(row.serviceChargeShare || 0).toFixed(2)} ETB</td></tr>
+                <tr><td class="earn">Overtime Pay (+)</td><td class="right earn">+${Number(row.overtimePay || 0).toFixed(2)} ETB</td></tr>
+                <tr><td class="earn">Bonus (+)</td><td class="right earn">+${Number(row.bonus || 0).toFixed(2)} ETB</td></tr>
+                <tr><td class="ded">Deductions (-)</td><td class="right ded">-${Number(row.deductions || 0).toFixed(2)} ETB</td></tr>
+                <tr><td class="ded">Salary Advance (-)</td><td class="right ded">-${Number(row.advance || 0).toFixed(2)} ETB</td></tr>
+              </tbody>
+            </table>
+            <div class="bottom-grid">
+              <div class="qr-box">
+                <img src="${qrImgUrl}" alt="Verify Electronic Payslip QR" />
+                <div>
+                  <strong>Scan for Electronic Slip</strong>
+                  Scan this QR code with any phone camera to view &amp; verify this official payslip online.
+                </div>
+              </div>
+              <div class="summary">
+                <div class="summary-row"><span>Gross Earnings</span><span>${grossEarnings.toFixed(2)} ETB</span></div>
+                <div class="summary-row"><span>Total Deductions</span><span>-${totalDeductions.toFixed(2)} ETB</span></div>
+                <div class="net-box">
+                  <span>Net Salary Paid</span>
+                  <strong>${Number(row.netPay || 0).toFixed(2)} ETB</strong>
+                </div>
+              </div>
+            </div>
+            <div class="footer">
+              Thank you for your dedication to Baba Roti Café. This salary payment slip was generated electronically and is valid without a signature.
+            </div>
           </div>
         </div>
-        <div class="divider"></div>
-        <div class="meta">
-          <div>
-            <h4>Paid To (Employee)</h4>
-            <p>Name: <strong>${row.employeeName}</strong></p>
-            <p>Department: <strong>${row.department || '—'}</strong></p>
-            <p>Position: <strong>${row.position || '—'}</strong></p>
-          </div>
-          <div class="meta-right">
-            <h4>Payslip Details</h4>
-            <p>Slip No.: <strong>${slipNo}</strong></p>
-            <p>Pay Month: <strong>${row.month}</strong></p>
-            <p>Date: <strong>${new Date().toLocaleDateString()}</strong></p>
-            <p>Status: <strong>${String(row.status || 'draft').toUpperCase()}</strong></p>
-          </div>
-        </div>
-        <table>
-          <thead>
-            <tr><th>Description</th><th class="right">Amount</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Base Salary</td><td class="right">${Number(row.baseSalary || 0).toFixed(2)} ETB</td></tr>
-            <tr><td>Service Charge Share (+)</td><td class="right">${Number(row.serviceChargeShare || 0).toFixed(2)} ETB</td></tr>
-            <tr><td>Overtime Pay (+)</td><td class="right">${Number(row.overtimePay || 0).toFixed(2)} ETB</td></tr>
-            <tr><td>Bonus (+)</td><td class="right">${Number(row.bonus || 0).toFixed(2)} ETB</td></tr>
-            <tr><td>Deductions (-)</td><td class="right">-${Number(row.deductions || 0).toFixed(2)} ETB</td></tr>
-            <tr><td>Salary Advance (-)</td><td class="right">-${Number(row.advance || 0).toFixed(2)} ETB</td></tr>
-          </tbody>
-        </table>
-        <div class="summary">
-          <div class="summary-row"><span>Gross Earnings</span><span>${grossEarnings.toFixed(2)} ETB</span></div>
-          <div class="summary-row"><span>Total Deductions</span><span>-${totalDeductions.toFixed(2)} ETB</span></div>
-          <div class="summary-total"><span>Net Salary Paid</span><span>${Number(row.netPay || 0).toFixed(2)} ETB</span></div>
-        </div>
-        <div class="footer">
-          Thank you for your dedication to Baba Roti Café. This salary payment slip was generated electronically and is valid without a signature.
-        </div>
-        <script>window.onload = function() { window.print(); };</script>
+        <script>window.onload = function() { setTimeout(function() { window.print(); }, 350); };</script>
       </body></html>
     `);
     win.document.close();
