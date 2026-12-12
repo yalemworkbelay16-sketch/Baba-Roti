@@ -1461,8 +1461,8 @@ export default function HRManagement() {
                   <input type="date" value={empForm.dateOfBirth} onChange={(e) => setEmpForm((f) => ({ ...f, dateOfBirth: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-ink-600 mb-1">National ID / Passport</label>
-                  <input type="text" value={empForm.nationalId} onChange={(e) => setEmpForm((f) => ({ ...f, nationalId: e.target.value }))} placeholder="ID / Passport No." className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">National ID / Passport *</label>
+                  <input type="text" required value={empForm.nationalId} onChange={(e) => setEmpForm((f) => ({ ...f, nationalId: e.target.value }))} placeholder="ID / Passport No." className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-ink-600 mb-1">Phone *</label>
@@ -1496,8 +1496,8 @@ export default function HRManagement() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Position / Job Title</label>
-                  <input type="text" value={empForm.position} onChange={(e) => setEmpForm((f) => ({ ...f, position: e.target.value }))} placeholder="e.g. Chef, Waiter" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Position / Job Title *</label>
+                  <input type="text" required value={empForm.position} onChange={(e) => setEmpForm((f) => ({ ...f, position: e.target.value }))} placeholder="e.g. Chef, Waiter" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-ink-600 mb-1">Employment Type</label>
@@ -1514,8 +1514,8 @@ export default function HRManagement() {
                   <input type="date" value={empForm.hireDate} onChange={(e) => setEmpForm((f) => ({ ...f, hireDate: e.target.value }))} className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Base Salary (ETB)</label>
-                  <input type="number" min="0" value={empForm.salary} onChange={(e) => setEmpForm((f) => ({ ...f, salary: e.target.value }))} placeholder="0.00" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                  <label className="block text-[11px] font-bold text-ink-600 mb-1">Base Salary (ETB) *</label>
+                  <input type="number" min="1" step="0.01" required value={empForm.salary} onChange={(e) => setEmpForm((f) => ({ ...f, salary: e.target.value }))} placeholder="e.g. 8000.00" className="w-full rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-ink-600 mb-1">Bank Name</label>
@@ -1538,11 +1538,11 @@ export default function HRManagement() {
 
             {/* 3. Emergency Contact */}
             <div className="space-y-2.5 pt-2 border-t border-ink-100">
-              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">3. Emergency Contact</p>
+              <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">3. Emergency Contact *</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input type="text" value={empForm.emergencyContact.name} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, name: e.target.value } }))} placeholder="Contact Name" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
-                <input type="text" value={empForm.emergencyContact.relationship} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, relationship: e.target.value } }))} placeholder="Relationship (e.g. Spouse)" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
-                <input type="tel" value={empForm.emergencyContact.phone} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, phone: e.target.value } }))} placeholder="Emergency Phone" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                <input type="text" required value={empForm.emergencyContact.name} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, name: e.target.value } }))} placeholder="Contact Name *" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                <input type="text" required value={empForm.emergencyContact.relationship} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, relationship: e.target.value } }))} placeholder="Relationship * (e.g. Spouse)" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
+                <input type="tel" required value={empForm.emergencyContact.phone} onChange={(e) => setEmpForm((f) => ({ ...f, emergencyContact: { ...f.emergencyContact, phone: e.target.value } }))} placeholder="Emergency Phone *" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs" />
               </div>
             </div>
 
