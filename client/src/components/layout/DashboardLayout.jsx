@@ -5,6 +5,7 @@ import Topbar from './Topbar';
 import MobileBottomNav from './MobileBottomNav';
 import AiChat from '../AiChat';
 import AnnouncementEnforcementModal from '../announcements/AnnouncementEnforcementModal';
+import DailyCheckInModal from '../hr/DailyCheckInModal';
 
 const titles = {
   '/': 'Dashboard',
@@ -101,6 +102,9 @@ const DashboardLayout = () => {
 
       {/* Login & Live Daily Announcement Enforcement Modal */}
       <AnnouncementEnforcementModal />
+
+      {/* Morning Daily Attendance Check-In Prompt */}
+      <DailyCheckInModal />
 
       {/* AI Chat — floats over every page */}
       <AiChat />

@@ -57,6 +57,7 @@ export default function HRManagement() {
     pendingLeaves: 0,
     monthlyPayrollTotal: 0,
   });
+  const [myStatus, setMyStatus] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState('');
@@ -282,10 +283,36 @@ export default function HRManagement() {
 
   const loadOverview = useCallback(async () => {
     try {
-      const { data } = await api.get('/hr/overview', { params: { date: attDate, month: payMonth } });
-      setOverview(data || {});
+      const [ovRes, myRes] = await Promise.all([
+        api.get('/hr/overview', { params: { date: attDate, month: payMonth } }),
+        api.get('/hr/my-status'),
+      ]);
+      setOverview(ovRes.data || {});
+      setMyStatus(myRes.data || null);
     } catch (_) {}
   }, [attDate, payMonth]);
+
+  const handleSelfCheckIn = async () => {
+    try {
+      const { data } = await api.post('/hr/self-checkin', { shift: 'Full Day' });
+      showToast(`Checked in at ${data?.attendance?.checkIn || 'now'}!`);
+      loadOverview();
+      if (tab === 'attendance') loadAttendance();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Check-in failed.');
+    }
+  };
+
+  const handleSelfCheckOut = async () => {
+    try {
+      const { data } = await api.post('/hr/self-checkout');
+      showToast(`Checked out at ${data?.attendance?.checkOut || 'now'}!`);
+      loadOverview();
+      if (tab === 'attendance') loadAttendance();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Check-out failed.');
+    }
+  };
 
   const loadEmployees = useCallback(async () => {
     try {
@@ -660,6 +687,46 @@ export default function HRManagement() {
           <Plus size={15} /> Register New Employee
         </button>
       </div>
+
+      {/* Self-Service My Leave Balance & Check-In / Check-Out Bar */}
+      {myStatus?.employee && (
+        <div className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 via-white to-emerald-50 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+          <div className="space-y-1">
+            <p className="text-xs font-black text-ink-900">
+              My HR Status — {myStatus.employee.firstName} {myStatus.employee.lastName}
+            </p>
+            {myStatus.leaveBalance && (
+              <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Annual: {myStatus.leaveBalance.annual.remaining}/{myStatus.leaveBalance.annual.entitled}d left
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
+                  Sick: {myStatus.leaveBalance.sick.remaining}/{myStatus.leaveBalance.sick.entitled}d left
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                  Emergency: {myStatus.leaveBalance.emergency.remaining}/{myStatus.leaveBalance.emergency.entitled}d left
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {!myStatus.checkedIn ? (
+              <Button type="button" onClick={handleSelfCheckIn}>
+                <Clock size={14} /> Check In Now
+              </Button>
+            ) : (
+              <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                ✓ In: {myStatus.todayAttendance?.checkIn}
+              </span>
+            )}
+            {myStatus.checkedIn && (
+              <Button type="button" variant="outline" onClick={handleSelfCheckOut}>
+                <Clock size={14} /> {myStatus.checkedOut ? `Out: ${myStatus.todayAttendance?.checkOut}` : 'Check Out'}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

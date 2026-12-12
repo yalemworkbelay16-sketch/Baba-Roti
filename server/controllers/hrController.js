@@ -43,6 +43,57 @@ function currentYM() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+const LEAVE_ENTITLEMENTS = {
+  annual: 16,
+  sick: 10,
+  emergency: 5,
+};
+
+async function findEmployeeForUser(user) {
+  if (!user) return null;
+  const or = [];
+  if (user.email) or.push({ email: String(user.email).trim().toLowerCase() });
+  if (user.employeeId) or.push({ employeeId: String(user.employeeId).trim() });
+  const digits = String(user.phone || '').replace(/\D/g, '');
+  if (digits.length >= 9) {
+    or.push({ phone: { $regex: digits.slice(-9) + '$' } });
+  }
+  if (or.length > 0) {
+    const found = await Employee.findOne({ status: 'active', $or: or }).lean();
+    if (found) return found;
+  }
+  if (user.name) {
+    const parts = String(user.name).trim().split(/\s+/);
+    if (parts[0]) {
+      const rx = new RegExp(`^${parts[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+      const byName = await Employee.findOne({ status: 'active', firstName: rx }).lean();
+      if (byName) return byName;
+    }
+  }
+  return null;
+}
+
+async function computeLeaveBalance(employeeId) {
+  const yr = String(new Date().getFullYear());
+  const approvedLeaves = await HRLeave.find({
+    employee: employeeId,
+    status: 'approved',
+    startDate: { $regex: `^${yr}-` },
+  }).lean();
+
+  const used = { annual: 0, sick: 0, emergency: 0, unpaid: 0, maternity: 0 };
+  approvedLeaves.forEach((l) => {
+    const t = l.leaveType || 'annual';
+    used[t] = (used[t] || 0) + Number(l.days || 1);
+  });
+
+  return {
+    annual: { entitled: LEAVE_ENTITLEMENTS.annual, used: used.annual, remaining: Math.max(0, LEAVE_ENTITLEMENTS.annual - used.annual) },
+    sick: { entitled: LEAVE_ENTITLEMENTS.sick, used: used.sick, remaining: Math.max(0, LEAVE_ENTITLEMENTS.sick - used.sick) },
+    emergency: { entitled: LEAVE_ENTITLEMENTS.emergency, used: used.emergency, remaining: Math.max(0, LEAVE_ENTITLEMENTS.emergency - used.emergency) },
+  };
+}
+
 // ── GET /api/hr/overview ──────────────────────────────────────────────
 const getHROverview = asyncHandler(async (req, res) => {
   const date = req.query.date || todayYMD();
@@ -175,6 +226,15 @@ const createLeave = asyncHandler(async (req, res) => {
   const s = new Date(startDate);
   const e = new Date(endDate);
   const diffDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+
+  if (['annual', 'sick', 'emergency'].includes(leaveType)) {
+    const bal = await computeLeaveBalance(emp._id);
+    const rem = bal[leaveType]?.remaining ?? 0;
+    if (diffDays > rem) {
+      res.status(400);
+      throw new Error(`Insufficient ${leaveType} leave balance. Remaining: ${rem} day(s), Requested: ${diffDays} day(s).`);
+    }
+  }
 
   const leave = await HRLeave.create({
     employee: emp._id,
@@ -422,6 +482,98 @@ const deleteHRRecord = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+// ── SELF-SERVICE: MY ATTENDANCE & LEAVE BALANCE ───────────────────────
+const getMyHRStatus = asyncHandler(async (req, res) => {
+  const emp = await findEmployeeForUser(req.user);
+  if (!emp) {
+    return res.json({
+      employee: null,
+      checkedIn: true, // don't nag if user has no linked Employee profile
+      checkedOut: false,
+      todayAttendance: null,
+      leaveBalance: null,
+      myLeaves: [],
+    });
+  }
+  const date = todayYMD();
+  const [todayAttendance, leaveBalance, myLeaves] = await Promise.all([
+    HRAttendance.findOne({ employee: emp._id, date }).lean(),
+    computeLeaveBalance(emp._id),
+    HRLeave.find({ employee: emp._id }).sort({ createdAt: -1 }).limit(20).lean(),
+  ]);
+
+  res.json({
+    employee: emp,
+    date,
+    checkedIn: Boolean(todayAttendance && todayAttendance.checkIn),
+    checkedOut: Boolean(todayAttendance && todayAttendance.checkOut && todayAttendance.checkOut !== '17:00'),
+    todayAttendance: todayAttendance || null,
+    leaveBalance,
+    myLeaves,
+  });
+});
+
+const selfCheckIn = asyncHandler(async (req, res) => {
+  const emp = await findEmployeeForUser(req.user);
+  if (!emp) {
+    res.status(404);
+    throw new Error('No employee profile linked to your account.');
+  }
+  const now = new Date();
+  const date = todayYMD();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const isLate = now.getHours() > 8 || (now.getHours() === 8 && now.getMinutes() > 30);
+  const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+
+  const doc = await HRAttendance.findOneAndUpdate(
+    { employee: emp._id, date },
+    {
+      $set: {
+        employee: emp._id,
+        employeeName,
+        department: emp.department || '',
+        date,
+        shift: req.body.shift || 'Full Day',
+        status: isLate ? 'late' : 'present',
+        checkIn: hhmm,
+        recordedBy: req.user?._id || null,
+        recordedByName: req.user?.name || employeeName,
+      },
+    },
+    { upsert: true, new: true }
+  );
+  res.json({ ok: true, attendance: doc });
+});
+
+const selfCheckOut = asyncHandler(async (req, res) => {
+  const emp = await findEmployeeForUser(req.user);
+  if (!emp) {
+    res.status(404);
+    throw new Error('No employee profile linked to your account.');
+  }
+  const now = new Date();
+  const date = todayYMD();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+
+  const doc = await HRAttendance.findOneAndUpdate(
+    { employee: emp._id, date },
+    {
+      $set: {
+        employee: emp._id,
+        employeeName,
+        department: emp.department || '',
+        date,
+        checkOut: hhmm,
+        recordedBy: req.user?._id || null,
+        recordedByName: req.user?.name || employeeName,
+      },
+    },
+    { upsert: true, new: true }
+  );
+  res.json({ ok: true, attendance: doc });
+});
+
 module.exports = {
   getHROverview,
   getAttendance,
@@ -442,4 +594,7 @@ module.exports = {
   getHRRecords,
   createHRRecord,
   deleteHRRecord,
+  getMyHRStatus,
+  selfCheckIn,
+  selfCheckOut,
 };

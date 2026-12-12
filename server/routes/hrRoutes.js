@@ -21,6 +21,9 @@ const {
   getHRRecords,
   createHRRecord,
   deleteHRRecord,
+  getMyHRStatus,
+  selfCheckIn,
+  selfCheckOut,
 } = require('../controllers/hrController');
 
 // Public QR-scan electronic payslip route
@@ -29,6 +32,10 @@ router.get('/payslip/:id', getPublicPayslip);
 router.use(protect);
 
 router.get('/overview', getHROverview);
+
+router.get('/my-status', getMyHRStatus);
+router.post('/self-checkin', selfCheckIn);
+router.post('/self-checkout', selfCheckOut);
 
 router.get('/attendance', getAttendance);
 router.post('/attendance', upsertAttendance);
