@@ -360,6 +360,7 @@ export default function HRManagement() {
       const drafts = {};
       list.forEach((p) => {
         drafts[p._id] = {
+          baseSalary: p.baseSalary ?? 0,
           serviceChargeShare: p.serviceChargeShare ?? 0,
           overtimePay: p.overtimePay ?? 0,
           bonus: p.bonus ?? 0,
@@ -488,6 +489,7 @@ export default function HRManagement() {
       const drafts = {};
       list.forEach((p) => {
         drafts[p._id] = {
+          baseSalary: p.baseSalary ?? 0,
           serviceChargeShare: p.serviceChargeShare ?? 0,
           overtimePay: p.overtimePay ?? 0,
           bonus: p.bonus ?? 0,
@@ -1110,7 +1112,7 @@ export default function HRManagement() {
                     const d = payDrafts[row._id] || {};
                     const liveNet = Math.max(
                       0,
-                      Number(row.baseSalary || 0) +
+                      Number(d.baseSalary ?? row.baseSalary ?? 0) +
                         Number(d.serviceChargeShare || 0) +
                         Number(d.overtimePay || 0) +
                         Number(d.bonus || 0) -
@@ -1123,8 +1125,7 @@ export default function HRManagement() {
                           {row.employeeName}
                           <div className="text-[10px] font-normal text-ink-400">{row.department || row.position || ''}</div>
                         </td>
-                        <td className="py-2.5 px-2 font-semibold">{Number(row.baseSalary || 0).toFixed(0)}</td>
-                        {['serviceChargeShare', 'overtimePay', 'bonus', 'deductions', 'advance'].map((field) => (
+                        {['baseSalary', 'serviceChargeShare', 'overtimePay', 'bonus', 'deductions', 'advance'].map((field) => (
                           <td key={field} className="py-2.5 px-2">
                             <input
                               type="number"
