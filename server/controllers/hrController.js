@@ -3,6 +3,8 @@ const Employee = require('../models/Employee');
 const HRAttendance = require('../models/HRAttendance');
 const HRLeave = require('../models/HRLeave');
 const HRPayroll = require('../models/HRPayroll');
+const HROrgUnit = require('../models/HROrgUnit');
+const HRRecord = require('../models/HRRecord');
 const POSOrder = require('../models/POSOrder');
 const CaptainOrder = require('../models/CaptainOrder');
 
@@ -338,6 +340,88 @@ const getPublicPayslip = asyncHandler(async (req, res) => {
   });
 });
 
+// ── ORGANIZATION HIERARCHY ────────────────────────────────────────────
+const getOrgUnits = asyncHandler(async (req, res) => {
+  const units = await HROrgUnit.find({ isActive: true }).sort({ unitType: 1, name: 1 }).lean();
+  res.json(units);
+});
+
+const createOrgUnit = asyncHandler(async (req, res) => {
+  const { unitType = 'Department', name, code = '', parentName = '', headName = '', location = '' } = req.body;
+  if (!name || !String(name).trim()) {
+    res.status(400);
+    throw new Error('Unit name is required.');
+  }
+  const unit = await HROrgUnit.create({
+    unitType,
+    name: String(name).trim(),
+    code: String(code || '').trim(),
+    parentName: String(parentName || '').trim(),
+    headName: String(headName || '').trim(),
+    location: String(location || '').trim(),
+    createdBy: req.user?._id || null,
+    updatedBy: req.user?._id || null,
+  });
+  res.status(201).json(unit);
+});
+
+const deleteOrgUnit = asyncHandler(async (req, res) => {
+  const unit = await HROrgUnit.findById(req.params.id);
+  if (!unit) {
+    res.status(404);
+    throw new Error('Organization unit not found.');
+  }
+  await unit.deleteOne();
+  res.json({ ok: true });
+});
+
+// ── PERFORMANCE, TRAINING, DISCIPLINARY & SAFETY RECORDS ──────────────
+const getHRRecords = asyncHandler(async (req, res) => {
+  const { recordType } = req.query;
+  const filter = {};
+  if (recordType && recordType !== 'all') filter.recordType = recordType;
+  const rows = await HRRecord.find(filter).sort({ createdAt: -1 }).limit(200).lean();
+  res.json(rows);
+});
+
+const createHRRecord = asyncHandler(async (req, res) => {
+  const { recordType = 'performance', employeeId, title, rating = 5, effectiveDate = '', status = 'completed', notes = '' } = req.body;
+  if (!employeeId || !title || !String(title).trim()) {
+    res.status(400);
+    throw new Error('Employee and title are required.');
+  }
+  const emp = await Employee.findById(employeeId).lean();
+  if (!emp) {
+    res.status(404);
+    throw new Error('Employee not found.');
+  }
+  const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
+  const row = await HRRecord.create({
+    recordType,
+    employee: emp._id,
+    employeeName,
+    department: emp.department || '',
+    title: String(title).trim(),
+    rating: Math.min(5, Math.max(1, Number(rating) || 5)),
+    effectiveDate: String(effectiveDate || todayYMD()),
+    status,
+    notes: String(notes || '').trim(),
+    createdBy: req.user?._id || null,
+    createdByName: req.user?.name || 'Admin',
+  });
+  res.status(201).json(row);
+});
+
+const deleteHRRecord = asyncHandler(async (req, res) => {
+  const row = await HRRecord.findById(req.params.id);
+  if (!row) {
+    res.status(404);
+    throw new Error('Record not found.');
+  }
+  await row.deleteOne();
+  res.json({ ok: true });
+});
+
 module.exports = {
   getHROverview,
   getAttendance,
@@ -352,4 +436,10 @@ module.exports = {
   updatePayroll,
   deletePayroll,
   getPublicPayslip,
+  getOrgUnits,
+  createOrgUnit,
+  deleteOrgUnit,
+  getHRRecords,
+  createHRRecord,
+  deleteHRRecord,
 };

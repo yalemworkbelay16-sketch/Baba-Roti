@@ -15,6 +15,12 @@ const {
   updatePayroll,
   deletePayroll,
   getPublicPayslip,
+  getOrgUnits,
+  createOrgUnit,
+  deleteOrgUnit,
+  getHRRecords,
+  createHRRecord,
+  deleteHRRecord,
 } = require('../controllers/hrController');
 
 // Public QR-scan electronic payslip route
@@ -37,5 +43,13 @@ router.get('/payroll', getPayroll);
 router.post('/payroll/generate', generateMonthlyPayroll);
 router.put('/payroll/:id', updatePayroll);
 router.delete('/payroll/:id', deletePayroll);
+
+router.get('/org-units', getOrgUnits);
+router.post('/org-units', createOrgUnit);
+router.delete('/org-units/:id', deleteOrgUnit);
+
+router.get('/records', getHRRecords);
+router.post('/records', createHRRecord);
+router.delete('/records/:id', deleteHRRecord);
 
 module.exports = router;

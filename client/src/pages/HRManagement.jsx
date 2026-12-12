@@ -19,6 +19,8 @@ import {
   FileText,
   Pencil,
   ExternalLink,
+  Building2,
+  Award,
 } from 'lucide-react';
 import api from '../api/axios';
 import Card from '../components/ui/Card';
@@ -204,6 +206,75 @@ export default function HRManagement() {
     }
   };
 
+  // Organization Hierarchy state
+  const [orgUnits, setOrgUnits] = useState([]);
+  const [orgForm, setOrgForm] = useState({ unitType: 'Department', name: '', code: '', parentName: '', headName: '', location: '' });
+
+  // Performance, Training, Disciplinary & Safety Records state
+  const [hrRecords, setHrRecords] = useState([]);
+  const [recordFilter, setRecordFilter] = useState('all');
+  const [recordForm, setRecordForm] = useState({ recordType: 'performance', employeeId: '', title: '', rating: 5, effectiveDate: todayYMD(), notes: '' });
+
+  const loadOrgUnits = useCallback(async () => {
+    try {
+      const { data } = await api.get('/hr/org-units');
+      setOrgUnits(Array.isArray(data) ? data : []);
+    } catch (_) {
+      setOrgUnits([]);
+    }
+  }, []);
+
+  const loadHRRecords = useCallback(async () => {
+    try {
+      const { data } = await api.get('/hr/records', { params: { recordType: recordFilter } });
+      setHrRecords(Array.isArray(data) ? data : []);
+    } catch (_) {
+      setHrRecords([]);
+    }
+  }, [recordFilter]);
+
+  const handleCreateOrgUnit = async (e) => {
+    e.preventDefault();
+    if (!orgForm.name.trim()) return;
+    try {
+      await api.post('/hr/org-units', orgForm);
+      setOrgForm({ unitType: 'Department', name: '', code: '', parentName: '', headName: '', location: '' });
+      loadOrgUnits();
+      showToast('Organization unit added.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not add organization unit.');
+    }
+  };
+
+  const handleDeleteOrgUnit = async (id) => {
+    if (!window.confirm('Delete this organization unit?')) return;
+    try {
+      await api.delete(`/hr/org-units/${id}`);
+      loadOrgUnits();
+    } catch (_) {}
+  };
+
+  const handleCreateHRRecord = async (e) => {
+    e.preventDefault();
+    if (!recordForm.employeeId || !recordForm.title.trim()) return;
+    try {
+      await api.post('/hr/records', recordForm);
+      setRecordForm({ recordType: 'performance', employeeId: '', title: '', rating: 5, effectiveDate: todayYMD(), notes: '' });
+      loadHRRecords();
+      showToast('HR record saved.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not save HR record.');
+    }
+  };
+
+  const handleDeleteHRRecord = async (id) => {
+    if (!window.confirm('Delete this HR record?')) return;
+    try {
+      await api.delete(`/hr/records/${id}`);
+      loadHRRecords();
+    } catch (_) {}
+  };
+
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
@@ -283,7 +354,9 @@ export default function HRManagement() {
     if (tab === 'attendance') loadAttendance();
     else if (tab === 'leaves') loadLeaves();
     else if (tab === 'payroll') loadPayroll();
-  }, [tab, loadAttendance, loadLeaves, loadPayroll]);
+    else if (tab === 'organization') loadOrgUnits();
+    else if (tab === 'records') loadHRRecords();
+  }, [tab, loadAttendance, loadLeaves, loadPayroll, loadOrgUnits, loadHRRecords]);
 
   const attByEmpId = useMemo(() => {
     const map = new Map();
@@ -625,7 +698,9 @@ export default function HRManagement() {
           { id: 'attendance', label: 'Attendance & Shifts', icon: Clock },
           { id: 'leaves', label: `Leave Requests (${overview.pendingLeaves || 0})`, icon: CalendarDays },
           { id: 'payroll', label: 'Payroll & Payslips', icon: Wallet },
-          { id: 'directory', label: 'Staff Directory', icon: Users },
+          { id: 'directory', label: 'Staff & Onboarding', icon: Users },
+          { id: 'organization', label: 'Organization Hierarchy', icon: Building2 },
+          { id: 'records', label: 'Performance, Training & Safety', icon: Award },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -1050,6 +1125,132 @@ export default function HRManagement() {
                 )}
               </div>
             ))}
+          </div>
+        </Card>
+      )}
+
+      {/* TAB 5: ORGANIZATION HIERARCHY */}
+      {tab === 'organization' && (
+        <Card>
+          <div className="pb-4 border-b border-ink-100">
+            <h2 className="text-base font-bold text-ink-900">Organization &amp; Position Hierarchy</h2>
+            <p className="text-xs text-ink-500">
+              Organization → Branch → Department → Position structure
+            </p>
+          </div>
+          <form onSubmit={handleCreateOrgUnit} className="mt-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-ink-50/70 p-3.5 rounded-xl border border-ink-200">
+            <select value={orgForm.unitType} onChange={(e) => setOrgForm((f) => ({ ...f, unitType: e.target.value }))} className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold bg-white">
+              <option value="Organization">Organization</option>
+              <option value="Branch">Branch</option>
+              <option value="Department">Department</option>
+              <option value="Position">Position</option>
+            </select>
+            <input type="text" required value={orgForm.name} onChange={(e) => setOrgForm((f) => ({ ...f, name: e.target.value }))} placeholder="Name (e.g. Kitchen, Bole Branch)" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white" />
+            <input type="text" value={orgForm.code} onChange={(e) => setOrgForm((f) => ({ ...f, code: e.target.value }))} placeholder="Code (e.g. DEPT-01)" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white" />
+            <input type="text" value={orgForm.parentName} onChange={(e) => setOrgForm((f) => ({ ...f, parentName: e.target.value }))} placeholder="Parent Unit" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white" />
+            <input type="text" value={orgForm.headName} onChange={(e) => setOrgForm((f) => ({ ...f, headName: e.target.value }))} placeholder="Head / Manager" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white" />
+            <Button type="submit"><Plus size={14} /> Add Unit</Button>
+          </form>
+
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {orgUnits.length === 0 ? (
+              <p className="col-span-full text-center text-sm text-ink-400 py-8">
+                No custom organization units added yet. Use the form above to add Branches, Departments, or Positions.
+              </p>
+            ) : (
+              orgUnits.map((u) => (
+                <div key={u._id} className="rounded-xl border border-ink-200 p-3.5 bg-white flex items-start justify-between gap-2">
+                  <div>
+                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold uppercase">
+                      {u.unitType}
+                    </span>
+                    <p className="mt-1.5 font-bold text-sm text-ink-900">
+                      {u.name} {u.code ? <span className="text-xs font-mono text-ink-400">({u.code})</span> : null}
+                    </p>
+                    {u.parentName && <p className="text-xs text-ink-500">Parent: {u.parentName}</p>}
+                    {u.headName && <p className="text-xs text-ink-600">Head: {u.headName}</p>}
+                  </div>
+                  <button type="button" onClick={() => handleDeleteOrgUnit(u._id)} className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg cursor-pointer">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* TAB 6: PERFORMANCE, TRAINING & COMPLIANCE */}
+      {tab === 'records' && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-ink-100">
+            <div>
+              <h2 className="text-base font-bold text-ink-900">Performance, Training, Disciplinary &amp; Safety</h2>
+              <p className="text-xs text-ink-500">Track appraisals, training certificates, warnings, and workplace safety records</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: 'all', label: 'All' },
+                { id: 'performance', label: 'Performance' },
+                { id: 'training', label: 'Training' },
+                { id: 'disciplinary', label: 'Disciplinary' },
+                { id: 'safety', label: 'Health & Safety' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setRecordFilter(f.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                    recordFilter === f.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-ink-600 border-ink-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateHRRecord} className="mt-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-ink-50/70 p-3.5 rounded-xl border border-ink-200">
+            <select value={recordForm.recordType} onChange={(e) => setRecordForm((f) => ({ ...f, recordType: e.target.value }))} className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-bold bg-white">
+              <option value="performance">Performance Review</option>
+              <option value="training">Training &amp; Certificate</option>
+              <option value="disciplinary">Disciplinary / Warning</option>
+              <option value="safety">Health &amp; Safety</option>
+            </select>
+            <select required value={recordForm.employeeId} onChange={(e) => setRecordForm((f) => ({ ...f, employeeId: e.target.value }))} className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs font-semibold bg-white">
+              <option value="">Select Employee...</option>
+              {employees.map((e) => (
+                <option key={e._id} value={e._id}>{e.firstName} {e.lastName}</option>
+              ))}
+            </select>
+            <input type="text" required value={recordForm.title} onChange={(e) => setRecordForm((f) => ({ ...f, title: e.target.value }))} placeholder="Title / Course / Case" className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white sm:col-span-2" />
+            <input type="date" value={recordForm.effectiveDate} onChange={(e) => setRecordForm((f) => ({ ...f, effectiveDate: e.target.value }))} className="rounded-xl border border-ink-200 px-3 py-1.5 text-xs bg-white" />
+            <Button type="submit"><Plus size={14} /> Add Record</Button>
+          </form>
+
+          <div className="mt-4 space-y-2.5">
+            {hrRecords.length === 0 ? (
+              <p className="text-center text-sm text-ink-400 py-8">No HR records found.</p>
+            ) : (
+              hrRecords.map((r) => (
+                <div key={r._id} className="rounded-xl border border-ink-200 p-3.5 bg-white flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-ink-900">{r.employeeName}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {r.recordType}
+                      </span>
+                      <span className="text-xs text-ink-400">{r.effectiveDate}</span>
+                    </div>
+                    <p className="text-xs font-semibold text-ink-800 mt-1">{r.title}</p>
+                    {r.notes && <p className="text-xs text-ink-500 mt-0.5">{r.notes}</p>}
+                  </div>
+                  <button type="button" onClick={() => handleDeleteHRRecord(r._id)} className="text-red-500 hover:bg-red-50 p-1.5 rounded-lg cursor-pointer">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </Card>
       )}
