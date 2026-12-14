@@ -10,6 +10,7 @@ const {
   createLeave,
   reviewLeave,
   deleteLeave,
+  getEmployeeLeaveBalance,
   getPayroll,
   generateMonthlyPayroll,
   updatePayroll,
@@ -42,6 +43,7 @@ router.post('/attendance', upsertAttendance);
 router.post('/attendance/bulk', bulkMarkAttendance);
 
 router.get('/leaves', getLeaves);
+router.get('/leave-balance/:employeeId', getEmployeeLeaveBalance);
 router.post('/leaves', createLeave);
 router.put('/leaves/:id', reviewLeave);
 router.delete('/leaves/:id', deleteLeave);

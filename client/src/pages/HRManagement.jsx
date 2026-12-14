@@ -79,6 +79,33 @@ export default function HRManagement() {
     endDate: todayYMD(),
     reason: '',
   });
+  const [selectedLeaveBalance, setSelectedLeaveBalance] = useState(null);
+
+  useEffect(() => {
+    if (!leaveModalOpen || !leaveForm.employeeId) {
+      setSelectedLeaveBalance(null);
+      return;
+    }
+    api
+      .get(`/hr/leave-balance/${leaveForm.employeeId}`)
+      .then((res) => setSelectedLeaveBalance(res.data?.balance || null))
+      .catch(() => setSelectedLeaveBalance(null));
+  }, [leaveModalOpen, leaveForm.employeeId]);
+
+  const requestedLeaveDays = useMemo(() => {
+    if (!leaveForm.startDate || !leaveForm.endDate) return 1;
+    const s = new Date(leaveForm.startDate);
+    const e = new Date(leaveForm.endDate);
+    const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+    return Number.isFinite(diff) && diff > 0 ? diff : 1;
+  }, [leaveForm.startDate, leaveForm.endDate]);
+
+  const leaveBalanceExceeded = useMemo(() => {
+    if (!selectedLeaveBalance) return false;
+    if (!['annual', 'sick', 'emergency'].includes(leaveForm.leaveType)) return false;
+    const rem = selectedLeaveBalance[leaveForm.leaveType]?.remaining ?? 0;
+    return requestedLeaveDays > rem;
+  }, [selectedLeaveBalance, leaveForm.leaveType, requestedLeaveDays]);
 
   // Payroll state
   const [payMode, setPayMode] = useState('month'); // 'month' | 'range'
@@ -109,6 +136,7 @@ export default function HRManagement() {
     bankName: '',
     bankAccount: '',
     status: 'active',
+    photoUrl: '',
     emergencyContact: { name: '', relationship: '', phone: '' },
     documents: [],
   };
@@ -116,7 +144,31 @@ export default function HRManagement() {
   const [editingEmpId, setEditingEmpId] = useState(null);
   const [empForm, setEmpForm] = useState(emptyEmpForm);
   const [empSaving, setEmpSaving] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [docUploading, setDocUploading] = useState(false);
+
+  const handleUploadProfilePhoto = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoUploading(true);
+    setError('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const { data } = await api.post('/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const url = data?.url || data?.filePath || data?.path;
+      if (url) {
+        setEmpForm((f) => ({ ...f, photoUrl: url }));
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Profile photo upload failed.');
+    } finally {
+      setPhotoUploading(false);
+      e.target.value = '';
+    }
+  };
   const [docTypeToUpload, setDocTypeToUpload] = useState('Education / Learning');
 
   const openCreateEmployee = () => {
@@ -145,6 +197,7 @@ export default function HRManagement() {
       bankName: emp.bankName || '',
       bankAccount: emp.bankAccount || '',
       status: emp.status || 'active',
+      photoUrl: emp.photoUrl || '',
       emergencyContact: {
         name: emp.emergencyContact?.name || '',
         relationship: emp.emergencyContact?.relationship || '',
@@ -1216,13 +1269,22 @@ export default function HRManagement() {
             {filteredEmployees.map((emp) => (
               <div key={emp._id} className="rounded-xl border border-ink-200 p-3.5 bg-white space-y-2">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-bold text-sm text-ink-900">
-                      {emp.firstName} {emp.lastName}
-                    </p>
-                    <p className="text-xs text-ink-500">
-                      {emp.position || 'Staff'} &bull; {emp.department || 'General'}
-                    </p>
+                  <div className="flex items-center gap-2.5">
+                    {emp.photoUrl ? (
+                      <img src={emp.photoUrl} alt={emp.firstName} className="h-10 w-10 rounded-full object-cover border border-ink-200 shrink-0" />
+                    ) : (
+                      <div className="h-10 w-10 rounded-full bg-blue-50 text-blue-700 font-black text-xs flex items-center justify-center border border-blue-200 shrink-0">
+                        {(emp.firstName?.[0] || '') + (emp.lastName?.[0] || '')}
+                      </div>
+                    )}
+                    <div>
+                      <p className="font-bold text-sm text-ink-900">
+                        {emp.firstName} {emp.lastName}
+                      </p>
+                      <p className="text-xs text-ink-500">
+                        {emp.position || 'Staff'} &bull; {emp.department || 'General'}
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1410,6 +1472,22 @@ export default function HRManagement() {
                 ))}
               </select>
             </div>
+            {selectedLeaveBalance && (
+              <div className="grid grid-cols-3 gap-2 rounded-xl bg-ink-50 border border-ink-200 p-2.5 text-center text-[11px]">
+                <div>
+                  <span className="text-ink-400 block">Annual</span>
+                  <strong className="text-emerald-700">{selectedLeaveBalance.annual.remaining} / {selectedLeaveBalance.annual.entitled}d</strong>
+                </div>
+                <div>
+                  <span className="text-ink-400 block">Sick</span>
+                  <strong className="text-blue-700">{selectedLeaveBalance.sick.remaining} / {selectedLeaveBalance.sick.entitled}d</strong>
+                </div>
+                <div>
+                  <span className="text-ink-400 block">Emergency</span>
+                  <strong className="text-amber-700">{selectedLeaveBalance.emergency.remaining} / {selectedLeaveBalance.emergency.entitled}d</strong>
+                </div>
+              </div>
+            )}
             <div>
               <label className="block text-xs font-bold text-ink-600 mb-1">Leave Type</label>
               <select
@@ -1456,11 +1534,19 @@ export default function HRManagement() {
                 className="w-full rounded-xl border border-ink-200 px-3 py-2 text-xs"
               />
             </div>
+            <div className="text-xs font-semibold text-ink-600">
+              Requested Duration: <strong>{requestedLeaveDays} day{requestedLeaveDays > 1 ? 's' : ''}</strong>
+            </div>
+            {leaveBalanceExceeded && (
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
+                Cannot submit: Requested {requestedLeaveDays} day(s) exceeds remaining {leaveForm.leaveType} leave balance ({selectedLeaveBalance?.[leaveForm.leaveType]?.remaining ?? 0} day(s)).
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setLeaveModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">Submit Leave</Button>
+              <Button type="submit" disabled={leaveBalanceExceeded}>Submit Leave</Button>
             </div>
           </form>
         </div>
@@ -1495,8 +1581,28 @@ export default function HRManagement() {
               </button>
             </div>
 
-            {/* 1. Personal Information */}
+            {/* 1. Personal Information & Profile Photo */}
             <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-ink-50/70 border border-ink-200 rounded-xl p-3">
+                <div className="flex items-center gap-3">
+                  {empForm.photoUrl ? (
+                    <img src={empForm.photoUrl} alt="Profile" className="h-14 w-14 rounded-full object-cover border-2 border-blue-200" />
+                  ) : (
+                    <div className="h-14 w-14 rounded-full bg-blue-100 text-blue-700 font-black text-base flex items-center justify-center border border-blue-200">
+                      {(empForm.firstName?.[0] || 'E') + (empForm.lastName?.[0] || '')}
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-ink-900">Employee Profile Photo</p>
+                    <p className="text-[11px] text-ink-500">Upload a clear portrait photo</p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 px-3 py-1.5 text-xs font-bold cursor-pointer">
+                  <Upload size={13} />
+                  <span>{photoUploading ? 'Uploading...' : 'Upload Profile Photo'}</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={handleUploadProfilePhoto} disabled={photoUploading} />
+                </label>
+              </div>
               <p className="text-[11px] font-black uppercase tracking-wider text-blue-700">1. Personal Information</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>

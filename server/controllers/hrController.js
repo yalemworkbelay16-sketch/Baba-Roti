@@ -5,6 +5,9 @@ const HRLeave = require('../models/HRLeave');
 const HRPayroll = require('../models/HRPayroll');
 const HROrgUnit = require('../models/HROrgUnit');
 const HRRecord = require('../models/HRRecord');
+const Notification = require('../models/Notification');
+const User = require('../models/User');
+const tg = require('../utils/telegramNotifier');
 const POSOrder = require('../models/POSOrder');
 const CaptainOrder = require('../models/CaptainOrder');
 
@@ -280,7 +283,55 @@ const reviewLeave = asyncHandler(async (req, res) => {
   leave.reviewedByName = req.user?.name || 'Admin';
   leave.reviewedAt = new Date();
   await leave.save();
+
+  // Notify the requesting employee in-app + via Telegram
+  try {
+    const emp = await Employee.findById(leave.employee).lean();
+    if (emp) {
+      const or = [];
+      if (emp.email) or.push({ email: String(emp.email).trim().toLowerCase() });
+      if (emp.employeeId) or.push({ employeeId: String(emp.employeeId).trim() });
+      const digits = String(emp.phone || '').replace(/\D/g, '');
+      if (digits.length >= 9) or.push({ phone: { $regex: digits.slice(-9) + '$' } });
+      const matchedUser = or.length > 0 ? await User.findOne({ isActive: { $ne: false }, $or: or }).lean() : null;
+
+      const statusLabel = status === 'approved' ? 'APPROVED ✅' : status === 'rejected' ? 'REJECTED ❌' : 'UPDATED';
+      if (matchedUser) {
+        await Notification.create({
+          user: matchedUser._id,
+          type: 'system',
+          title: `📅 Leave Request ${statusLabel}`,
+          message: `Your ${leave.leaveType} leave (${leave.startDate} to ${leave.endDate}, ${leave.days} day(s)) was ${status} by ${leave.reviewedByName}.`,
+          link: '/hr',
+          isRead: false,
+        }).catch(() => {});
+
+        if (matchedUser.telegramChatId && typeof tg.sendToOne === 'function') {
+          tg.sendToOne(
+            matchedUser.telegramChatId,
+            `📅 <b>LEAVE REQUEST ${statusLabel}</b>\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `👤 <b>Employee:</b> ${leave.employeeName}\n` +
+            `📌 <b>Type:</b> ${leave.leaveType}\n` +
+            `🗓️ <b>Dates:</b> ${leave.startDate} → ${leave.endDate} (${leave.days} day(s))\n` +
+            `✍️ <b>Reviewed By:</b> ${leave.reviewedByName}`
+          );
+        }
+      }
+    }
+  } catch (_) {}
+
   res.json(leave);
+});
+
+const getEmployeeLeaveBalance = asyncHandler(async (req, res) => {
+  const emp = await Employee.findById(req.params.employeeId).lean();
+  if (!emp) {
+    res.status(404);
+    throw new Error('Employee not found.');
+  }
+  const balance = await computeLeaveBalance(emp._id);
+  res.json({ employeeId: emp._id, balance });
 });
 
 const deleteLeave = asyncHandler(async (req, res) => {
@@ -318,9 +369,24 @@ const generateMonthlyPayroll = asyncHandler(async (req, res) => {
   const perEmployeeSC = Number((serviceChargePool / employees.length).toFixed(2));
 
   for (const emp of employees) {
-    const existing = await HRPayroll.findOne({ employee: emp._id, month });
-    if (existing) continue;
     const baseSalary = Number(emp.salary || 0);
+    const existing = await HRPayroll.findOne({ employee: emp._id, month });
+    if (existing) {
+      if (existing.status === 'draft' && Number(existing.baseSalary || 0) !== baseSalary) {
+        existing.baseSalary = baseSalary;
+        existing.netPay = Math.max(
+          0,
+          baseSalary +
+            Number(existing.serviceChargeShare || 0) +
+            Number(existing.overtimePay || 0) +
+            Number(existing.bonus || 0) -
+            Number(existing.deductions || 0) -
+            Number(existing.advance || 0)
+        );
+        await existing.save();
+      }
+      continue;
+    }
     const employeeName = `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || emp.employeeId || 'Employee';
     await HRPayroll.create({
       employee: emp._id,
@@ -597,6 +663,7 @@ module.exports = {
   createLeave,
   reviewLeave,
   deleteLeave,
+  getEmployeeLeaveBalance,
   getPayroll,
   generateMonthlyPayroll,
   updatePayroll,
