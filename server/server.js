@@ -107,13 +107,28 @@ connectDB()
   });
 
 const app = express();
+const {
+  securityHeaders,
+  mongoSanitize,
+  authRateLimiter,
+  publicFormRateLimiter,
+  apiRateLimiter,
+} = require('./middleware/securityMiddleware');
+
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use(securityHeaders);
 app.use(cors({
   origin: true, // Allow all valid web clients and origins safely
   credentials: true,
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(mongoSanitize);
+app.use('/api/auth', authRateLimiter);
+app.use('/api/support', publicFormRateLimiter);
+app.use('/api/captain-orders/customer-order', publicFormRateLimiter);
+app.use('/api', apiRateLimiter);
 if (process.env.NODE_ENV !== 'production') app.use(morgan('dev'));
 
 // Always accessible health & diagnostics endpoint
