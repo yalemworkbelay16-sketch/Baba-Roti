@@ -31,6 +31,7 @@ const posOrderItemSchema = new mongoose.Schema(
 const posOrderSchema = new mongoose.Schema(
   {
     orderNo:         { type: String, required: true, unique: true, index: true },
+    fsNumber:        { type: String, trim: true, default: '' },
     dailySequence:   { type: Number, default: 1 },
     orderType:       { type: String, enum: ['dine_in', 'takeaway', 'delivery'], default: 'dine_in' },
     tableNo:         { type: String, default: '' },

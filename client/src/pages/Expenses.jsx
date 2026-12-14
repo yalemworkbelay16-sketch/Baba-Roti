@@ -544,6 +544,7 @@ export default function Expenses() {
       paymentMethod: expense.paymentMethod || 'Cash',
       paidTo: expense.paidTo || '',
       referenceNo: expense.referenceNo || '',
+      fsNumber: expense.fsNumber || '',
       notes: expense.notes || '',
       receiptUrl: expense.receiptUrl || '',
       status: expense.status || 'Paid',
@@ -631,6 +632,7 @@ export default function Expenses() {
       'Payment Method': e.paymentMethod,
       'Paid To': e.paidTo || '—',
       'Ref / Bill No': e.referenceNo || '—',
+      'FS Number': e.fsNumber || '—',
       'Recorded By': e.recordedBy?.name || '—',
       Notes: e.notes || '—',
     }));
@@ -1359,6 +1361,19 @@ export default function Expenses() {
                   value={formData.referenceNo}
                   onChange={(e) => setFormData((p) => ({ ...p, referenceNo: e.target.value }))}
                   placeholder="e.g. INV-98432 or Bill #45"
+                  className="w-full rounded-xl border border-ink-200 px-3.5 py-2 text-xs text-ink-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-800 mb-1">
+                  FS Number
+                </label>
+                <input
+                  type="text"
+                  value={formData.fsNumber || ''}
+                  onChange={(e) => setFormData((p) => ({ ...p, fsNumber: e.target.value }))}
+                  placeholder="e.g. FS-000123"
                   className="w-full rounded-xl border border-ink-200 px-3.5 py-2 text-xs text-ink-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               </div>

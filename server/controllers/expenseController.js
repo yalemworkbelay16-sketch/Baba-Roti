@@ -218,6 +218,7 @@ const createExpense = asyncHandler(async (req, res) => {
     paymentMethod,
     paidTo: (paidTo || '').trim(),
     referenceNo: (referenceNo || '').trim(),
+    fsNumber: String(req.body.fsNumber || '').trim().slice(0, 60),
     notes: (notes || '').trim(),
     receiptUrl: (receiptUrl || '').trim(),
     status,

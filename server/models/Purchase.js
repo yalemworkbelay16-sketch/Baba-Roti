@@ -36,6 +36,7 @@ const purchaseSchema = new mongoose.Schema(
     items:         { type: [purchaseItemSchema], required: true, validate: (v) => v.length > 0 },
     totalAmount:   { type: Number, required: true, default: 0 },
     invoiceNumber: { type: String, trim: true },
+    fsNumber:      { type: String, trim: true, default: '' },
     purchaseDate:  { type: Date, default: Date.now },
 
     // Workflow status

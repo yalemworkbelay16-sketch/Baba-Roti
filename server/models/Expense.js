@@ -67,6 +67,11 @@ const expenseSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    fsNumber: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     notes: {
       type: String,
       trim: true,

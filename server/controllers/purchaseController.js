@@ -46,10 +46,10 @@ const getPurchases = asyncHandler(async (req, res) => {
     .populate('supplier', 'name')
     .populate('items.material', 'name unit')
     .populate('recordedBy', 'name role')
-    .populate('checkedBy',  'name role')
+    .populate('checkedBy', 'name role')
     .populate('approvedBy', 'name role')
     .populate('receivedBy', 'name role')
-    .populate('trail.by',   'name role')
+    .populate('trail.by', 'name role')
     .sort({ purchaseDate: -1 })
     .lean();
   res.json(purchases);
@@ -73,7 +73,9 @@ const createPurchase = asyncHandler(async (req, res) => {
   const totalAmount = items.reduce((s, i) => s + Number(i.quantity) * Number(i.unitCost), 0);
 
   const purchase = await Purchase.create({
-    supplier, items, invoiceNumber, purchaseDate, notes,
+    supplier, items, invoiceNumber,
+    fsNumber: String(req.body.fsNumber || '').trim().slice(0, 60),
+    purchaseDate, notes,
     totalAmount,
     status: 'draft',
     recordedBy: req.user._id,
@@ -135,10 +137,10 @@ const advancePurchase = asyncHandler(async (req, res) => {
 
   // ── Transition rules ──
   const transitions = {
-    check:   { from: ['draft'],    to: 'checked' },
-    approve: { from: ['checked'],  to: 'approved' },
+    check: { from: ['draft'], to: 'checked' },
+    approve: { from: ['checked'], to: 'approved' },
     receive: { from: ['approved'], to: 'received' },
-    cancel:  { from: ['draft','checked','approved'], to: 'cancelled' },
+    cancel: { from: ['draft', 'checked', 'approved'], to: 'cancelled' },
   };
 
   const rule = transitions[action];
@@ -158,7 +160,7 @@ const advancePurchase = asyncHandler(async (req, res) => {
   purchase.status = rule.to;
   purchase.trail.push({ action: rule.to, by: actor._id, byName: actor.name, byRole: actor.role, note });
 
-  if (action === 'check')   { purchase.checkedBy  = actor._id; purchase.checkedAt  = new Date(); }
+  if (action === 'check') { purchase.checkedBy = actor._id; purchase.checkedAt = new Date(); }
   if (action === 'approve') { purchase.approvedBy = actor._id; purchase.approvedAt = new Date(); }
   if (action === 'receive') { purchase.receivedBy = actor._id; purchase.receivedAt = new Date(); }
 

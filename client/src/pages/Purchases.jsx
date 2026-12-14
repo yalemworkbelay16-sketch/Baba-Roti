@@ -53,6 +53,7 @@ export default function Purchases() {
   const [createOpen, setCreateOpen] = useState(false);
   const [supplier, setSupplier] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [fsNumber, setFsNumber] = useState('');
   const [items, setItems] = useState([{ ...emptyItem }]);
 
   // Detail / trail drawer
@@ -131,6 +132,7 @@ export default function Purchases() {
     return filteredPurchases.map(p => ({
       'Date': new Date(p.purchaseDate).toLocaleDateString(),
       'Invoice No': p.invoiceNumber || '—',
+      'FS Number': p.fsNumber || '—',
       'Supplier': p.supplier?.name || '—',
       'Items Count': p.items?.length ?? 0,
       'Items Detail': p.items?.map(i => `${i.material?.name ?? '?'} ×${i.quantity}`).join(', ') || '—',
@@ -186,7 +188,7 @@ export default function Purchases() {
 
   // ── Create purchase ──
   const openCreate = () => {
-    setSupplier(''); setInvoiceNumber(''); setItems([{ ...emptyItem }]);
+    setSupplier(''); setInvoiceNumber(''); setFsNumber(''); setItems([{ ...emptyItem }]);
     setCreateOpen(true);
   };
 
@@ -199,7 +201,7 @@ export default function Purchases() {
   const handleCreate = async (e) => {
     e.preventDefault();
     await api.post('/purchases', {
-      supplier, invoiceNumber,
+      supplier, invoiceNumber, fsNumber,
       items: items.filter(it => it.material),
     });
     setCreateOpen(false);
@@ -245,6 +247,7 @@ export default function Purchases() {
       render: r => new Date(r.purchaseDate).toLocaleDateString(),
     },
     { key: 'invoiceNumber', header: 'Invoice', render: r => r.invoiceNumber || '—' },
+    { key: 'fsNumber', header: 'FS No', render: r => r.fsNumber || '—' },
     { key: 'supplier', header: 'Supplier', render: r => r.supplier?.name || '—' },
     { key: 'items', header: 'Items', render: r => `${r.items.length} item${r.items.length > 1 ? 's' : ''}` },
     { key: 'totalAmount', header: 'Total', render: r => <span className="tabular font-medium">ETB {r.totalAmount.toFixed(2)}</span> },
@@ -530,6 +533,11 @@ export default function Purchases() {
             <div>
               <label className="mb-1 block text-sm font-medium text-ink-600">Invoice number</label>
               <input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)}
+                className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-ink-600">FS Number</label>
+              <input value={fsNumber} onChange={e => setFsNumber(e.target.value)} placeholder="e.g. FS-000123"
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
             </div>
           </div>

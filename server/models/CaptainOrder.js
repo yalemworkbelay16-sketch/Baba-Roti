@@ -20,6 +20,7 @@ const captainOrderItemSchema = new mongoose.Schema(
 const captainOrderSchema = new mongoose.Schema(
   {
     orderNo:       { type: String, required: true, unique: true, index: true },
+    fsNumber:      { type: String, trim: true, default: '' },
     dailySequence: { type: Number, default: 1 },
     tableNo:       { type: String, default: "" },
     tableLabel:    { type: String, default: "" },

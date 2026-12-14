@@ -324,6 +324,7 @@ const createOrder = asyncHandler(async (req, res) => {
   // Save the POS Order
   const order = await POSOrder.create({
     orderNo,
+    fsNumber: String(req.body.fsNumber || '').trim().slice(0, 60),
     dailySequence,
     orderType,
     tableNo: safeTableNo,

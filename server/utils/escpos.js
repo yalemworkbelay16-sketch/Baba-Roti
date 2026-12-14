@@ -135,6 +135,9 @@ function buildKOT(order, opts = {}) {
   if (order.tableNo) {
     chunks.push(text(twoCol('Table:', order.tableNo, W)));
   }
+  if (order.fsNumber) {
+    chunks.push(text(twoCol('FS No:', order.fsNumber, W)));
+  }
   if (order.waiterName) {
     chunks.push(text(twoCol('Waiter:', order.waiterName, W)));
   }
@@ -241,6 +244,9 @@ function buildReceipt(order, opts = {}) {
   );
   if (order.tableNo) {
     chunks.push(text(twoCol('Table:', order.tableNo, W)));
+  }
+  if (order.fsNumber) {
+    chunks.push(text(twoCol('FS No:', order.fsNumber, W)));
   }
   if (order.waiterName) {
     chunks.push(text(twoCol('Server:', order.waiterName, W)));

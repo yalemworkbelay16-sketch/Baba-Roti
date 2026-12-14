@@ -223,6 +223,7 @@ const createTransaction = asyncHandler(async (req, res) => {
     reason: reason || '',
     reference: reference || '',
     notes: notes || '',
+    fsNumber: String(req.body.fsNumber || '').trim().slice(0, 60),
     date: date ? new Date(date) : new Date(),
     attachment: attachment || (formattedAttachments[0]?.url || ''),
     attachments: formattedAttachments,
@@ -1116,9 +1117,9 @@ const importSales = asyncHandler(async (req, res) => {
       const initialTrail = isManual
         ? [{ action: 'pending', by: actorId, byName: actorName, byRole: actorRole }]
         : [
-            { action: 'pending', by: actorId, byName: actorName, byRole: actorRole },
-            { action: 'checked', by: actorId, byName: actorName, byRole: actorRole, note: 'Auto-checked on sales import' },
-          ];
+          { action: 'pending', by: actorId, byName: actorName, byRole: actorRole },
+          { action: 'checked', by: actorId, byName: actorName, byRole: actorRole, note: 'Auto-checked on sales import' },
+        ];
 
       transaction = await StockTransaction.create({
         voucherType: resolvedVoucherType,

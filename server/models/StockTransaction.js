@@ -80,6 +80,7 @@ const stockTransactionSchema = new mongoose.Schema(
   {
     voucherType: { type: String, enum: VOUCHER_TYPES, required: true },
     voucherNo:   { type: String, trim: true, default: '' },
+    fsNumber:    { type: String, trim: true, default: '' },
 
     // Workflow status
     status: {

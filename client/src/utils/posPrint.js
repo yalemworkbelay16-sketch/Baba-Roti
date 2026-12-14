@@ -89,6 +89,7 @@ export function printThermalReceipt(order, { hotelName = 'Baba Roti', address = 
       <td class="bold">Receipt #: ${orderNumber}</td>
       <td class="text-right bold">${order.orderType?.toUpperCase() || 'DINE IN'}</td>
     </tr>
+    ${order.fsNumber ? `<tr><td colspan="2" class="bold">FS No: ${order.fsNumber}</td></tr>` : ''}
     <tr>
       <td>Date: ${dateStr}</td>
       <td class="text-right">${order.tableNo ? `Table: ${order.tableNo}` : ''}</td>
