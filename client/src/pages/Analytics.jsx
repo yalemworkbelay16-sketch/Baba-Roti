@@ -1219,7 +1219,7 @@ export default function Analytics() {
                           ETB {fmt(ing.totalCost)}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-medium">
-                          {ing.currentStock !== null ? `${ing.currentStock} ${ing.unit}` : '—'}
+                          {ing.currentStock !== null ? `${parseFloat(Number(ing.currentStock || 0).toFixed(2))} ${ing.unit}` : '—'}
                         </td>
                       </tr>
                     ))}
@@ -1352,7 +1352,7 @@ export default function Analytics() {
                         <td className="py-3 px-3 font-bold text-ink-900">{item.materialName}</td>
                         <td className="py-3 px-3 text-ink-500">{item.category}</td>
                         <td className="py-3 px-3 text-right font-mono font-semibold">
-                          {item.currentStock} {item.unit}
+                          {parseFloat(Number(item.currentStock || 0).toFixed(2))} {item.unit}
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-ink-600">
                           {item.avgDailyUsage} {item.unit} / day

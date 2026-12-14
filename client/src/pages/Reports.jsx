@@ -1191,7 +1191,7 @@ export default function Reports({ defaultTab } = {}) {
       return data.materials.map(m => ({
         'Material': m.name,
         'Category': m.category || '',
-        'In Stock': `${m.currentStock} ${m.unit}`,
+        'In Stock': `${parseFloat(Number(m.currentStock || 0).toFixed(2))} ${m.unit}`,
         'Reorder At': `${m.reorderLevel} ${m.unit}`,
         'Unit Cost (ETB)': Number(m.unitCost || 0).toFixed(2),
         'Value (ETB)': (m.currentStock * m.unitCost).toFixed(2),
@@ -2250,7 +2250,7 @@ export default function Reports({ defaultTab } = {}) {
             columns={[
               { key: 'name', header: 'Material' },
               { key: 'category', header: 'Category' },
-              { key: 'currentStock', header: 'In Stock', render: r => <span className="tabular">{r.currentStock} {r.unit}</span> },
+              { key: 'currentStock', header: 'In Stock', render: r => <span className="tabular">{parseFloat(Number(r.currentStock || 0).toFixed(2))} {r.unit}</span> },
               { key: 'reorderLevel', header: 'Reorder At', render: r => <span className="tabular">{r.reorderLevel} {r.unit}</span> },
               { key: 'unitCost', header: 'Unit Cost', render: r => <span className="tabular">ETB {(r.unitCost || 0).toFixed(2)}</span> },
               { key: 'value', header: 'Value (ETB)', render: r => <span className="tabular font-medium">ETB {(r.currentStock * r.unitCost).toFixed(2)}</span> },
