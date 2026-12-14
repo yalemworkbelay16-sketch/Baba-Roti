@@ -962,18 +962,30 @@ export default function Consumption() {
   };
 
   /* ── export data (reflects active date, staff user, category & search filters) ── */
-  const exportData = useMemo(() => filtered.map(r => ({
-    'Voucher No': r.voucherNo || '—',
-    'Date': new Date(r.date).toLocaleDateString(),
-    'Category': catByKey[r.category]?.label || r.category,
-    'Beneficiary': r.beneficiary || '—',
-    'Pax': r.pax || 1,
-    'Department': r.department || '—',
-    'Items Consumed': (r.items || []).map(i => `${i.product?.name || 'Item'} x${i.quantity}`).join(', '),
-    'Recipe Cost': Number(r.totalRecipeCost || 0).toFixed(2),
-    'Status': r.status?.toUpperCase(),
-    'Recorded By': r.performedBy?.name || '—',
-  })), [filtered]);
+  const exportData = useMemo(() => {
+    const sorted = [...filtered].sort((a, b) => {
+      const nameA = String(a.beneficiary || a.performedBy?.name || '').trim().toLowerCase();
+      const nameB = String(b.beneficiary || b.performedBy?.name || '').trim().toLowerCase();
+      const nameCmp = nameA.localeCompare(nameB);
+      if (nameCmp !== 0) return nameCmp;
+      const dateCmp = new Date(a.date || 0) - new Date(b.date || 0);
+      if (dateCmp !== 0) return dateCmp;
+      return String(a.voucherNo || '').localeCompare(String(b.voucherNo || ''));
+    });
+    return sorted.map((r, idx) => ({
+      '#': idx + 1,
+      'Voucher No': r.voucherNo || '—',
+      'Date': new Date(r.date).toLocaleDateString(),
+      'Category': catByKey[r.category]?.label || r.category,
+      'Beneficiary': r.beneficiary || '—',
+      'Pax': r.pax || 1,
+      'Department': r.department || '—',
+      'Items Consumed': (r.items || []).map(i => `${i.product?.name || 'Item'} x${i.quantity}`).join(', '),
+      'Recipe Cost': Number(r.totalRecipeCost || 0).toFixed(2),
+      'Status': r.status?.toUpperCase(),
+      'Recorded By': r.performedBy?.name || '—',
+    }));
+  }, [filtered]);
 
   // Dynamic category counts (aligned with active date & staff filter)
   const catCounts = useMemo(() => {
