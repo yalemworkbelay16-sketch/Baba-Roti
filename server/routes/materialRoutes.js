@@ -8,6 +8,7 @@ const {
   updateMaterial,
   deleteMaterial,
   bulkDeleteMaterials,
+  bulkUpdateMaterials,
   restoreMaterial,
   permanentDeleteMaterial,
   exportMaterialsExcel,
@@ -38,6 +39,7 @@ router.get('/template/excel', authorize('admin', 'manager', 'storekeeper', 'supe
 router.post('/import/excel', authorize('admin', 'manager', 'storekeeper', 'supervisor'), handleUpload, importMaterialsExcel);
 
 // Bulk + restore (before /:id)
+router.put('/bulk-update', authorize('admin', 'manager', 'operation_manager', 'executive_chef', 'dev'), bulkUpdateMaterials);
 router.delete('/bulk', authorize('admin', 'manager'), bulkDeleteMaterials);
 router.post('/:id/restore', authorize('admin', 'manager'), restoreMaterial);
 router.delete('/:id/permanent', authorize('admin'), permanentDeleteMaterial);

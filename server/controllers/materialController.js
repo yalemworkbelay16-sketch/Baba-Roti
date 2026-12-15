@@ -812,6 +812,51 @@ const importMaterialsExcel = asyncHandler(async (req, res) => {
   });
 });
 
+const bulkUpdateMaterials = async (req, res, next) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: 'Please provide an array of items to update' });
+    }
+
+    let updatedCount = 0;
+    const errors = [];
+
+    for (const item of items) {
+      if (!item._id) continue;
+      try {
+        const updateFields = {};
+        if (item.code !== undefined) updateFields.code = String(item.code).trim();
+        if (item.name !== undefined) updateFields.name = String(item.name).trim();
+        if (item.category !== undefined) updateFields.category = String(item.category).trim();
+        if (item.unit !== undefined) updateFields.unit = String(item.unit).trim();
+        if (item.unitCost !== undefined && item.unitCost !== '') updateFields.unitCost = Math.max(0, Number(item.unitCost) || 0);
+        if (item.currentStock !== undefined && item.currentStock !== '') updateFields.currentStock = Math.max(0, Number(item.currentStock) || 0);
+        if (item.reorderLevel !== undefined && item.reorderLevel !== '') updateFields.reorderLevel = Math.max(0, Number(item.reorderLevel) || 0);
+
+        if (Object.keys(updateFields).length > 0) {
+          const updated = await RawMaterial.findByIdAndUpdate(
+            item._id,
+            { $set: updateFields },
+            { new: true, runValidators: true }
+          );
+          if (updated) updatedCount++;
+        }
+      } catch (err) {
+        errors.push({ id: item._id, name: item.name, message: err.message });
+      }
+    }
+
+    res.json({
+      message: `Updated ${updatedCount} raw material(s)${errors.length ? `, ${errors.length} failed` : ''}`,
+      updatedCount,
+      errors,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getMaterials,
   getMaterialById,
@@ -819,6 +864,7 @@ module.exports = {
   updateMaterial,
   deleteMaterial,
   bulkDeleteMaterials,
+  bulkUpdateMaterials,
   restoreMaterial,
   permanentDeleteMaterial,
   exportMaterialsExcel,

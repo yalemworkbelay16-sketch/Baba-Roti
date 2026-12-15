@@ -1217,6 +1217,47 @@ const deleteProductImage = asyncHandler(async (req, res) => {
   });
 });
 
+const bulkUpdateProducts = asyncHandler(async (req, res) => {
+  const { items } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ message: 'Please provide an array of menu items to update' });
+  }
+
+  let updatedCount = 0;
+  const errors = [];
+
+  for (const item of items) {
+    if (!item._id) continue;
+    try {
+      const updateFields = {};
+      if (item.code !== undefined) updateFields.code = String(item.code).trim();
+      if (item.name !== undefined) updateFields.name = String(item.name).trim();
+      if (item.category !== undefined) updateFields.category = String(item.category).trim();
+      if (item.parentCategory !== undefined) updateFields.parentCategory = String(item.parentCategory).trim();
+      if (item.sellingPrice !== undefined && item.sellingPrice !== '') {
+        updateFields.sellingPrice = Math.max(0, Number(item.sellingPrice) || 0);
+      }
+
+      if (Object.keys(updateFields).length > 0) {
+        const updated = await Product.findByIdAndUpdate(
+          item._id,
+          { $set: updateFields },
+          { new: true, runValidators: true }
+        );
+        if (updated) updatedCount++;
+      }
+    } catch (err) {
+      errors.push({ id: item._id, name: item.name, message: err.message });
+    }
+  }
+
+  res.json({
+    message: `Updated ${updatedCount} menu item(s)${errors.length ? `, ${errors.length} failed` : ''}`,
+    updatedCount,
+    errors,
+  });
+});
+
 module.exports = {
   getProducts,
   getProductById,
@@ -1224,6 +1265,7 @@ module.exports = {
   updateProduct,
   deleteProduct,
   bulkDeleteProducts,
+  bulkUpdateProducts,
   restoreProduct,
   permanentDeleteProduct,
   exportProductsExcel,

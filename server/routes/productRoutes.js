@@ -8,6 +8,7 @@ const {
   updateProduct,
   deleteProduct,
   bulkDeleteProducts,
+  bulkUpdateProducts,
   restoreProduct,
   permanentDeleteProduct,
   exportProductsExcel,
@@ -48,6 +49,7 @@ router.get('/export/recipe-template', authorize('admin', 'manager'), exportRecip
 router.post('/import/recipes', authorize('admin', 'manager'), upload.single('file'), importRecipesExcel);
 
 // Bulk + restore — must be before /:id
+router.put('/bulk-update', authorize('admin', 'manager', 'operation_manager', 'executive_chef', 'dev'), bulkUpdateProducts);
 router.delete('/bulk', authorize('admin', 'manager'), bulkDeleteProducts);
 router.post('/:id/restore', authorize('admin', 'manager'), restoreProduct);
 router.delete('/:id/permanent', authorize('admin'), permanentDeleteProduct);

@@ -74,6 +74,54 @@ const RawMaterials = () => {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [selected, setSelected] = useState(new Set());
   const [modalOpen, setModalOpen] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkEditRows, setBulkEditRows] = useState([]);
+  const [bulkEditSearch, setBulkEditSearch] = useState('');
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState('');
+
+  const openBulkEdit = () => {
+    setBulkEditRows(
+      materials.map((m) => ({
+        _id: m._id,
+        code: m.code || '',
+        name: m.name || '',
+        category: m.category || '',
+        unit: m.unit || '',
+        unitCost: m.unitCost ?? 0,
+        currentStock: m.currentStock ?? 0,
+        reorderLevel: m.reorderLevel ?? 0,
+        dirty: false,
+      }))
+    );
+    setBulkEditSearch('');
+    setBulkEditOpen(true);
+  };
+
+  const updateBulkRow = (id, field, value) => {
+    setBulkEditRows((prev) =>
+      prev.map((row) => (row._id === id ? { ...row, [field]: value, dirty: true } : row))
+    );
+  };
+
+  const handleBulkSave = async () => {
+    const dirtyRows = bulkEditRows.filter((r) => r.dirty);
+    if (dirtyRows.length === 0) {
+      setBulkEditOpen(false);
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      const { data } = await api.put('/materials/bulk-update', { items: dirtyRows });
+      setBulkFeedback('');
+      setBulkEditOpen(false);
+      load();
+    } catch (err) {
+      setBulkFeedback(err.response?.data?.message || 'Bulk update failed');
+    } finally {
+      setBulkSaving(false);
+    }
+  };
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [formError, setFormError] = useState('');
@@ -942,6 +990,18 @@ const RawMaterials = () => {
           <input ref={importRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImport} />
 
           {canEdit && (
+            <button
+              type="button"
+              onClick={openBulkEdit}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 shadow-xs hover:bg-amber-100 transition"
+              title="Bulk edit prices, balances, names, codes, and categories"
+            >
+              <Pencil size={14} />
+              <span>Bulk Edit</span>
+            </button>
+          )}
+
+          {canEdit && (
             <Button variant="brass" onClick={openCreate}>
               <Plus size={16} /> Add material
             </Button>
@@ -1801,6 +1861,135 @@ const RawMaterials = () => {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Bulk Edit Modal */}
+      <Modal
+        open={bulkEditOpen}
+        onClose={() => !bulkSaving && setBulkEditOpen(false)}
+        title="Bulk Edit Raw Materials"
+        size="xl"
+      >
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="relative flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input
+                type="text"
+                value={bulkEditSearch}
+                onChange={(e) => setBulkEditSearch(e.target.value)}
+                placeholder="Filter by code, name, or category..."
+                className="w-full rounded-lg border border-ink-200 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-brass-400"
+              />
+            </div>
+            <span className="text-xs font-semibold text-amber-700">
+              {bulkEditRows.filter((r) => r.dirty).length} modified
+            </span>
+          </div>
+
+          <div className="max-h-[60vh] overflow-auto rounded-lg border border-ink-200">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
+                <tr>
+                  <th className="px-2 py-2">Code</th>
+                  <th className="px-2 py-2">Name</th>
+                  <th className="px-2 py-2">Category</th>
+                  <th className="px-2 py-2">Unit</th>
+                  <th className="px-2 py-2">Unit Cost</th>
+                  <th className="px-2 py-2">Balance</th>
+                  <th className="px-2 py-2">Reorder</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {bulkEditRows
+                  .filter((r) => {
+                    const q = bulkEditSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      r.code.toLowerCase().includes(q) ||
+                      r.name.toLowerCase().includes(q) ||
+                      r.category.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((r) => (
+                    <tr key={r._id} className={r.dirty ? 'bg-amber-50/60' : 'hover:bg-ink-50/40'}>
+                      <td className="p-1.5">
+                        <input
+                          type="text"
+                          value={r.code}
+                          onChange={(e) => updateBulkRow(r._id, 'code', e.target.value)}
+                          className="w-20 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="text"
+                          value={r.name}
+                          onChange={(e) => updateBulkRow(r._id, 'name', e.target.value)}
+                          className="w-40 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="text"
+                          value={r.category}
+                          onChange={(e) => updateBulkRow(r._id, 'category', e.target.value)}
+                          className="w-28 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="text"
+                          value={r.unit}
+                          onChange={(e) => updateBulkRow(r._id, 'unit', e.target.value)}
+                          className="w-16 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={r.unitCost}
+                          onChange={(e) => updateBulkRow(r._id, 'unitCost', e.target.value)}
+                          className="w-24 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={r.currentStock}
+                          onChange={(e) => updateBulkRow(r._id, 'currentStock', e.target.value)}
+                          className="w-24 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                      <td className="p-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={r.reorderLevel}
+                          onChange={(e) => updateBulkRow(r._id, 'reorderLevel', e.target.value)}
+                          className="w-20 rounded border border-ink-200 px-1.5 py-1 text-xs"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setBulkEditOpen(false)} disabled={bulkSaving}>
+              Cancel
+            </Button>
+            <Button variant="brass" onClick={handleBulkSave} disabled={bulkSaving}>
+              {bulkSaving ? 'Saving...' : 'Save All Changes'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
