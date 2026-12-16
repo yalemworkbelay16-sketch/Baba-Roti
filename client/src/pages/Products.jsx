@@ -2242,12 +2242,9 @@ const Products = () => {
                   .map((r) => (
                     <tr key={r._id} className={r.dirty ? 'bg-amber-50/60' : 'hover:bg-ink-50/40'}>
                       <td className="p-1.5">
-                        <input
-                          type="text"
-                          value={r.code}
-                          onChange={(e) => updateBulkRow(r._id, 'code', e.target.value)}
-                          className="w-24 rounded border border-ink-200 px-1.5 py-1 text-xs"
-                        />
+                        <span className="inline-block w-24 rounded bg-ink-50 px-1.5 py-1 text-xs font-mono text-ink-600">
+                          {r.code || '—'}
+                        </span>
                       </td>
                       <td className="p-1.5">
                         <input

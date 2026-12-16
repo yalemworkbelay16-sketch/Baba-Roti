@@ -962,6 +962,40 @@ export default function Consumption() {
   };
 
   /* ── export data (reflects active date, staff user, category & search filters) ── */
+  const [detailReportOpen, setDetailReportOpen] = useState(false);
+  const [detailReportSearch, setDetailReportSearch] = useState('');
+
+  const detailedProductReport = useMemo(() => {
+    const map = new Map();
+    for (const rec of filtered) {
+      const person = String(rec.beneficiary || rec.performedBy?.name || 'Unknown').trim();
+      const recItems = Array.isArray(rec.items) ? rec.items : [];
+      for (const it of recItems) {
+        const prodName = String(it.productName || it.product?.name || it.name || 'Item').trim();
+        const qty = Number(it.quantity) || 0;
+        const cost = Number(it.totalCost ?? (qty * (Number(it.unitCost) || 0))) || 0;
+        const key = `${person.toLowerCase()}__${prodName.toLowerCase()}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            person,
+            product: prodName,
+            totalQty: 0,
+            orders: 0,
+            totalCost: 0,
+          });
+        }
+        const entry = map.get(key);
+        entry.totalQty += qty;
+        entry.orders += 1;
+        entry.totalCost += cost;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      const pCmp = a.person.localeCompare(b.person);
+      return pCmp !== 0 ? pCmp : a.product.localeCompare(b.product);
+    });
+  }, [filtered]);
+
   const exportData = useMemo(() => {
     const sorted = [...filtered].sort((a, b) => {
       const nameA = String(a.beneficiary || a.performedBy?.name || '').trim().toLowerCase();
@@ -1133,6 +1167,14 @@ export default function Consumption() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { setDetailReportSearch(''); setDetailReportOpen(true); }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 shadow-xs hover:bg-indigo-100 transition"
+            title="View detailed product count per person for the selected date/range"
+          >
+            <span>📊 Detailed Report</span>
+          </button>
           <ExportDropdown
             data={exportData}
             fileName={
@@ -2471,6 +2513,91 @@ export default function Consumption() {
                 <span>{savingAllowedMeals ? 'Saving Allowed Meals…' : 'Save Allowed Meals'}</span>
               </button>
             </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Detailed Product-by-Person Report Modal */}
+      <Modal
+        open={detailReportOpen}
+        onClose={() => setDetailReportOpen(false)}
+        title="Detailed Consumption Report (By Person & Product)"
+        size="xl"
+      >
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="relative flex-1">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+              <input
+                type="text"
+                value={detailReportSearch}
+                onChange={(e) => setDetailReportSearch(e.target.value)}
+                placeholder="Search by person name (e.g. Abebaw Aynie) or product (e.g. Avocado)..."
+                className="w-full rounded-lg border border-ink-200 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-brass-400"
+              />
+            </div>
+            <ExportDropdown
+              data={detailedProductReport
+                .filter((r) => {
+                  const q = detailReportSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
+                })
+                .map((r) => ({
+                  Person: r.person,
+                  Product: r.product,
+                  'Total Qty': r.totalQty,
+                  Orders: r.orders,
+                  'Total Cost (ETB)': r.totalCost.toFixed(2),
+                }))}
+              fileName="consumption_detailed_by_person"
+              pdfTitle="Detailed Consumption Report (By Person & Product)"
+              pdfColumns={[
+                { header: 'Person', accessor: 'Person' },
+                { header: 'Product', accessor: 'Product' },
+                { header: 'Total Qty', accessor: 'Total Qty', align: 'center' },
+                { header: 'Orders', accessor: 'Orders', align: 'center' },
+                { header: 'Total Cost (ETB)', accessor: 'Total Cost (ETB)', align: 'right' },
+              ]}
+            />
+          </div>
+
+          <div className="max-h-[60vh] overflow-auto rounded-lg border border-ink-200">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
+                <tr>
+                  <th className="px-3 py-2">Person / Beneficiary</th>
+                  <th className="px-3 py-2">Product</th>
+                  <th className="px-3 py-2 text-center">Total Qty</th>
+                  <th className="px-3 py-2 text-center">Orders</th>
+                  <th className="px-3 py-2 text-right">Total Cost (ETB)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {detailedProductReport
+                  .filter((r) => {
+                    const q = detailReportSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
+                  })
+                  .map((r, idx) => (
+                    <tr key={`${r.person}-${r.product}-${idx}`} className="hover:bg-ink-50/40">
+                      <td className="px-3 py-2 font-medium text-ink-900">{r.person}</td>
+                      <td className="px-3 py-2 text-ink-700">{r.product}</td>
+                      <td className="px-3 py-2 text-center font-bold text-indigo-700">{r.totalQty}</td>
+                      <td className="px-3 py-2 text-center text-ink-500">{r.orders}</td>
+                      <td className="px-3 py-2 text-right font-medium text-ink-800">{r.totalCost.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                {detailedProductReport.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-3 py-6 text-center text-ink-400">
+                      No consumption records found for the selected date/range.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </Modal>
