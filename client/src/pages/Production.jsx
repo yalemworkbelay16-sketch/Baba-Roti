@@ -68,6 +68,54 @@ export default function Production() {
 
   // ── Recipe Modal & View States ──
   const [recipeModalOpen, setRecipeModalOpen] = useState(false);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkEditRows, setBulkEditRows] = useState([]);
+  const [bulkEditSearch, setBulkEditSearch] = useState('');
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkFeedback, setBulkFeedback] = useState('');
+
+  const openBulkEdit = () => {
+    setBulkEditRows(
+      recipes.map((r) => ({
+        _id: r._id,
+        code: r.code || '',
+        name: r.name || '',
+        category: r.category || '',
+        yieldQuantity: r.yieldQuantity ?? 1,
+        yieldUnit: r.yieldUnit || 'kg',
+        estimatedUnitCost: r.estimatedUnitCost ?? 0,
+        dirty: false,
+      }))
+    );
+    setBulkEditSearch('');
+    setBulkFeedback('');
+    setBulkEditOpen(true);
+  };
+
+  const updateBulkRow = (id, field, value) => {
+    setBulkEditRows((prev) =>
+      prev.map((row) => (row._id === id ? { ...row, [field]: value, dirty: true } : row))
+    );
+  };
+
+  const handleBulkSave = async () => {
+    const dirtyRows = bulkEditRows.filter((r) => r.dirty);
+    if (dirtyRows.length === 0) {
+      setBulkEditOpen(false);
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      await api.put('/production/recipes/bulk-update', { items: dirtyRows });
+      setBulkFeedback('');
+      setBulkEditOpen(false);
+      loadData();
+    } catch (err) {
+      setBulkFeedback(err.response?.data?.message || 'Bulk update failed');
+    } finally {
+      setBulkSaving(false);
+    }
+  };
   const [editingRecipeId, setEditingRecipeId] = useState(null);
   const [recipeModalError, setRecipeModalError] = useState('');
   const [savingRecipe, setSavingRecipe] = useState(false);
@@ -1060,6 +1108,17 @@ export default function Production() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition cursor-pointer"
                 >
                   <Plus size={14} /> Create Production Recipe
+                </button>
+              )}
+              {recipes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openBulkEdit}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 shadow-xs hover:bg-amber-100 transition"
+                  title="Bulk edit production recipe names, categories, yields, and unit costs"
+                >
+                  <Pencil size={13} />
+                  <span>Bulk Edit</span>
                 </button>
               )}
             </div>
@@ -2243,6 +2302,166 @@ export default function Production() {
             </div>
           </div>
         </Modal>
+      )}
+
+      {/* Bulk Edit Production Recipes Modal (A4-sized & Mouse-Resizable) */}
+      {bulkEditOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 backdrop-blur-xs p-3 sm:p-6">
+          <div
+            className="flex flex-col rounded-2xl border border-ink-200 bg-white p-4 sm:p-5 shadow-2xl"
+            style={{ resize: 'both', overflow: 'hidden', width: 'min(980px, 95vw)', height: '90vh', minWidth: '540px', minHeight: '420px' }}
+          >
+            <div className="flex items-center justify-between border-b border-ink-200 pb-3 mb-3">
+              <h2 className="text-lg font-bold text-ink-900">Bulk Edit Kitchen Production Recipes</h2>
+              <button
+                type="button"
+                onClick={() => !bulkSaving && setBulkEditOpen(false)}
+                className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div className="relative flex-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+                <input
+                  type="text"
+                  value={bulkEditSearch}
+                  onChange={(e) => setBulkEditSearch(e.target.value)}
+                  placeholder="Filter by code, name, or category..."
+                  className="w-full rounded-lg border border-ink-200 py-2 pl-8 pr-3 text-xs outline-none focus:border-brass-400"
+                />
+              </div>
+              <span className="text-xs font-semibold text-amber-700">
+                {bulkEditRows.filter((r) => r.dirty).length} modified
+              </span>
+            </div>
+
+            {bulkFeedback && (
+              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {bulkFeedback}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-auto rounded-lg border border-ink-200">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
+                  <tr>
+                    <th className="px-2 py-2.5">Code</th>
+                    <th className="px-2 py-2.5">Recipe Name</th>
+                    <th className="px-2 py-2.5">Category</th>
+                    <th className="px-2 py-2.5">Yield Qty</th>
+                    <th className="px-2 py-2.5">Yield Unit</th>
+                    <th className="px-2 py-2.5">Est. Unit Cost</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {(() => {
+                    const categoryOptions = Array.from(
+                      new Set(recipes.map((r) => r.category).filter(Boolean))
+                    ).sort();
+                    const unitOptions = ['kg', 'g', 'L', 'mL', 'Pcs', 'Portion', 'Batch', 'Tray', 'Loaf'];
+                    return bulkEditRows
+                      .filter((r) => {
+                        const q = bulkEditSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          r.code.toLowerCase().includes(q) ||
+                          r.name.toLowerCase().includes(q) ||
+                          r.category.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((r) => (
+                        <tr key={r._id} className={r.dirty ? 'bg-amber-50/60' : 'hover:bg-ink-50/40'}>
+                          <td className="p-1.5">
+                            <span className="inline-block w-24 rounded bg-ink-50 px-2 py-1.5 text-xs font-mono text-ink-600">
+                              {r.code || '—'}
+                            </span>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={r.name}
+                              onChange={(e) => updateBulkRow(r._id, 'name', e.target.value)}
+                              className="w-full min-w-[180px] rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <select
+                              value={r.category}
+                              onChange={(e) => updateBulkRow(r._id, 'category', e.target.value)}
+                              className="w-full min-w-[140px] rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
+                            >
+                              {!categoryOptions.includes(r.category) && r.category && (
+                                <option value={r.category}>{r.category}</option>
+                              )}
+                              {categoryOptions.map((cat) => (
+                                <option key={cat} value={cat}>{cat}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              min="0.001"
+                              step="0.01"
+                              value={r.yieldQuantity}
+                              onChange={(e) => updateBulkRow(r._id, 'yieldQuantity', e.target.value)}
+                              className="w-24 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <select
+                              value={r.yieldUnit}
+                              onChange={(e) => updateBulkRow(r._id, 'yieldUnit', e.target.value)}
+                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
+                            >
+                              {!unitOptions.includes(r.yieldUnit) && r.yieldUnit && (
+                                <option value={r.yieldUnit}>{r.yieldUnit}</option>
+                              )}
+                              {unitOptions.map((u) => (
+                                <option key={u} value={u}>{u}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={r.estimatedUnitCost}
+                              onChange={(e) => updateBulkRow(r._id, 'estimatedUnitCost', e.target.value)}
+                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                        </tr>
+                      ));
+                  })()}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-ink-200 pt-3 mt-3">
+              <button
+                type="button"
+                onClick={() => setBulkEditOpen(false)}
+                disabled={bulkSaving}
+                className="rounded-xl border border-ink-200 px-4 py-2 text-xs font-semibold text-ink-600 hover:bg-ink-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkSave}
+                disabled={bulkSaving}
+                className="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-50"
+              >
+                {bulkSaving ? 'Saving...' : 'Save All Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

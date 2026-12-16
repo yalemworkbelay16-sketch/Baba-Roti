@@ -6,6 +6,7 @@ const {
   createProductionRecipe,
   updateProductionRecipe,
   deleteProductionRecipe,
+  bulkUpdateProductionRecipes,
   calculateBatchRequirements,
   produceBatch,
   getProductionBatches,
@@ -17,6 +18,7 @@ const { protect } = require('../middleware/authMiddleware');
 
 router.use(protect);
 
+router.put('/recipes/bulk-update', bulkUpdateProductionRecipes);
 router.get('/recipes', getProductionRecipes);
 router.post('/recipes', createProductionRecipe);
 router.get('/recipes/:id', getProductionRecipeById);

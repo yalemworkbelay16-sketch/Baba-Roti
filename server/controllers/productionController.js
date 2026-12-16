@@ -844,12 +844,56 @@ const getProducedMaterials = asyncHandler(async (req, res) => {
   res.json(materials);
 });
 
+const bulkUpdateProductionRecipes = asyncHandler(async (req, res) => {
+  const { items } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ message: 'Please provide an array of production recipes to update' });
+  }
+
+  let updatedCount = 0;
+  const errors = [];
+
+  for (const item of items) {
+    if (!item._id) continue;
+    try {
+      const updateFields = {};
+      if (item.name !== undefined) updateFields.name = String(item.name).trim();
+      if (item.category !== undefined) updateFields.category = String(item.category).trim();
+      if (item.yieldQuantity !== undefined && item.yieldQuantity !== '') {
+        updateFields.yieldQuantity = Math.max(0.001, Number(item.yieldQuantity) || 1);
+      }
+      if (item.yieldUnit !== undefined) updateFields.yieldUnit = String(item.yieldUnit).trim();
+      if (item.estimatedUnitCost !== undefined && item.estimatedUnitCost !== '') {
+        updateFields.estimatedUnitCost = Math.max(0, Number(item.estimatedUnitCost) || 0);
+      }
+
+      if (Object.keys(updateFields).length > 0) {
+        const updated = await ProductionRecipe.findByIdAndUpdate(
+          item._id,
+          { $set: updateFields },
+          { new: true, runValidators: true }
+        );
+        if (updated) updatedCount++;
+      }
+    } catch (err) {
+      errors.push({ id: item._id, name: item.name, message: err.message });
+    }
+  }
+
+  res.json({
+    message: `Updated ${updatedCount} production recipe(s)${errors.length ? `, ${errors.length} failed` : ''}`,
+    updatedCount,
+    errors,
+  });
+});
+
 module.exports = {
   getProductionRecipes,
   getProductionRecipeById,
   createProductionRecipe,
   updateProductionRecipe,
   deleteProductionRecipe,
+  bulkUpdateProductionRecipes,
   calculateBatchRequirements,
   produceBatch,
   getProductionBatches,
