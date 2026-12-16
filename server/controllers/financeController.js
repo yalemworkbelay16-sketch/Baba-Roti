@@ -1,10 +1,11 @@
 const asyncHandler = require('express-async-handler');
 const FinanceAccount = require('../models/FinanceAccount');
 const FinanceEntry = require('../models/FinanceEntry');
-const Sale = require('../models/Sale');
+const SalesRecord = require('../models/SalesRecord');
+const POSOrder = require('../models/POSOrder');
 const Purchase = require('../models/Purchase');
-const OverheadExpense = require('../models/OverheadExpense');
-const Payroll = require('../models/Payroll');
+const Expense = require('../models/Expense');
+const HRPayroll = require('../models/HRPayroll');
 
 const DEFAULT_ACCOUNTS = [
   { code: '1010', name: 'Main Cash Drawer', type: 'Asset', subType: 'Cash', balance: 0 },
@@ -41,21 +42,29 @@ const getFinanceDashboard = asyncHandler(async (req, res) => {
     }
   }
 
-  const saleQuery = Object.keys(dateFilter).length ? { createdAt: dateFilter } : {};
-  const purchaseQuery = Object.keys(dateFilter).length ? { createdAt: dateFilter } : {};
+  const saleQuery = Object.keys(dateFilter).length ? { saleDate: dateFilter } : {};
+  const posQuery = Object.keys(dateFilter).length ? { createdAt: dateFilter } : {};
+  const purchaseQuery = Object.keys(dateFilter).length ? { purchaseDate: dateFilter } : {};
   const expenseQuery = Object.keys(dateFilter).length ? { date: dateFilter } : {};
 
-  const [sales, purchases, overheads, payrolls, accounts, entries] = await Promise.all([
-    Sale.find(saleQuery).select('totalAmount vatAmount netAmount').lean(),
+  const [sales, posOrders, purchases, overheads, payrolls, accounts, entries] = await Promise.all([
+    SalesRecord.find(saleQuery).select('totalRevenue grandTotal totalTax').lean(),
+    POSOrder.find(posQuery).select('totalAmount vatAmount status').lean(),
     Purchase.find(purchaseQuery).select('totalAmount vatAmount').lean(),
-    OverheadExpense.find(expenseQuery).select('amount category').lean(),
-    Payroll.find({}).select('netPay baseSalary').lean(),
+    Expense.find(expenseQuery).select('amount category').lean(),
+    HRPayroll.find({}).select('netPay baseSalary').lean(),
     FinanceAccount.find({ isActive: true }).sort({ code: 1 }).lean(),
     FinanceEntry.find(Object.keys(dateFilter).length ? { date: dateFilter } : {}).sort({ date: -1 }).lean(),
   ]);
 
-  const totalRevenue = sales.reduce((s, x) => s + (Number(x.totalAmount) || 0), 0);
-  const outputVat = sales.reduce((s, x) => s + (Number(x.vatAmount) || 0), 0);
+  const salesRev = sales.reduce((s, x) => s + (Number(x.grandTotal || x.totalRevenue) || 0), 0);
+  const posRev = posOrders
+    .filter((o) => o.status !== 'cancelled')
+    .reduce((s, x) => s + (Number(x.totalAmount) || 0), 0);
+  const totalRevenue = salesRev + posRev;
+  const outputVat =
+    sales.reduce((s, x) => s + (Number(x.totalTax) || 0), 0) +
+    posOrders.reduce((s, x) => s + (Number(x.vatAmount) || 0), 0);
   const totalPurchases = purchases.reduce((s, x) => s + (Number(x.totalAmount) || 0), 0);
   const inputVat = purchases.reduce((s, x) => s + (Number(x.vatAmount) || 0), 0);
   const totalOverhead = overheads.reduce((s, x) => s + (Number(x.amount) || 0), 0);
