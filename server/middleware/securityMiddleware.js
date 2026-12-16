@@ -71,20 +71,20 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 100, message = 'To
 }
 
 const authRateLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  message: 'Too many login/OTP attempts. Please wait 15 minutes and try again.',
+  windowMs: 5 * 60 * 1000,
+  max: 150,
+  message: 'Too many login/OTP attempts. Please wait a few minutes and try again.',
 });
 
 const publicFormRateLimiter = createRateLimiter({
-  windowMs: 10 * 60 * 1000,
-  max: 40,
+  windowMs: 5 * 60 * 1000,
+  max: 150,
   message: 'Too many requests from this device. Please wait a few minutes.',
 });
 
 const apiRateLimiter = createRateLimiter({
-  windowMs: 15 * 60 * 1000,
-  max: 600,
+  windowMs: 5 * 60 * 1000,
+  max: 5000,
   message: 'Rate limit exceeded. Please slow down.',
 });
 
