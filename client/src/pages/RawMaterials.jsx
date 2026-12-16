@@ -1863,9 +1863,13 @@ const RawMaterials = () => {
         )}
       </Modal>
 
-      {/* Bulk Edit Modal (Full Screen) */}
+      {/* Bulk Edit Modal (A4-sized & Mouse-Resizable) */}
       {bulkEditOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-white p-4 sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/40 backdrop-blur-xs p-3 sm:p-6">
+          <div
+            className="flex flex-col rounded-2xl border border-ink-200 bg-white p-4 sm:p-5 shadow-2xl"
+            style={{ resize: 'both', overflow: 'hidden', width: 'min(980px, 95vw)', height: '90vh', minWidth: '540px', minHeight: '420px' }}
+          >
           <div className="flex items-center justify-between border-b border-ink-200 pb-3 mb-3">
             <h2 className="text-lg font-bold text-ink-900">Bulk Edit Raw Materials</h2>
             <button
@@ -2019,6 +2023,7 @@ const RawMaterials = () => {
             <Button variant="brass" onClick={handleBulkSave} disabled={bulkSaving}>
               {bulkSaving ? 'Saving...' : 'Save All Changes'}
             </Button>
+          </div>
           </div>
         </div>
       )}
