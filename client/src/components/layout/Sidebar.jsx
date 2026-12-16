@@ -356,7 +356,7 @@ const Sidebar = ({
     location.pathname.startsWith(p)
   );
   const onFinance =
-    location.pathname.startsWith('/expenses') || location.pathname.startsWith('/analytics');
+    location.pathname.startsWith('/expenses') || location.pathname.startsWith('/analytics') || location.pathname.startsWith('/finance-erp');
   const onStaff =
     location.pathname.startsWith('/users') ||
     location.pathname.startsWith('/employees') ||
@@ -606,6 +606,7 @@ const Sidebar = ({
   ].filter(Boolean);
 
   const financeItems = [
+    canSeeNav('expenses') && { to: '/finance-erp', label: isAmharic ? 'ፋይናንስ ኢአርፒ' : 'Finance ERP', icon: SavingsRoundedIcon },
     canSeeNav('expenses') && { to: '/expenses', label: t('nav.expenses'), icon: ReceiptLongRoundedIcon },
     canSeeNav('analytics') && { to: '/analytics', label: t('nav.analytics'), icon: TrendingUpRoundedIcon },
   ].filter(Boolean);
@@ -1152,6 +1153,9 @@ const Sidebar = ({
                 onToggle={() => setFinanceOpen((o) => !o)}
                 collapsed={collapsed}
               >
+                {canSeeNav('expenses') && (
+                  <SubLink to="/finance-erp" label={isAmharic ? 'ፋይናንስ ኢአርፒ' : 'Finance ERP'} icon={SavingsRoundedIcon} onClick={onClose} />
+                )}
                 {canSeeNav('expenses') && (
                   <SubLink to="/expenses" label={t('nav.expenses')} icon={ReceiptLongRoundedIcon} onClick={onClose} />
                 )}

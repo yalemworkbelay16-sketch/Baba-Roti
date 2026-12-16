@@ -21,6 +21,7 @@ import RecycleBin from './pages/RecycleBin';
 import Consumption from './pages/Consumption';
 import Employees from './pages/Employees';
 import Expenses from './pages/Expenses';
+import FinanceERP from './pages/FinanceERP';
 import ActivityLog from './pages/ActivityLog';
 import POS from './pages/POS';
 import CaptainOrder from './pages/CaptainOrder';
@@ -170,6 +171,14 @@ function App() {
               element={
                 <ProtectedRoute module="finance" navKey="expenses">
                   <Expenses />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/finance-erp"
+              element={
+                <ProtectedRoute module="finance" navKey="expenses">
+                  <FinanceERP />
                 </ProtectedRoute>
               }
             />
