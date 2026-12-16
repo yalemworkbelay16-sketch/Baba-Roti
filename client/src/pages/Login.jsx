@@ -14,7 +14,6 @@ const ROLES = [
   { label: 'Cashier', email: 'cashier@hotel.com' },
   { label: 'Waiter', email: 'waiter@hotel.com' },
 ];
-
 /* ─── Starburst / asterisk SVG logo mark ───────────────────────── */
 function Starburst() {
   return (
@@ -33,7 +32,6 @@ function Starburst() {
     </svg>
   );
 }
-
 /* ─── Decorative curved SVG lines for left panel ───────────────── */
 function CurvedLines() {
   return (
@@ -91,7 +89,6 @@ const FloatingInput = React.forwardRef(function FloatingInput({
     </div>
   );
 });
-
 /* ═══════════════════════════════════════════════════════════════════
    Login page
 ═══════════════════════════════════════════════════════════════════ */
@@ -1280,7 +1277,7 @@ export default function Login() {
                       setDirectLoginMode((prev) => {
                         const next = !prev;
                         if (next) {
-                          setStep('credentials');
+                          setStep('login');
                         } else {
                           setStep('phone');
                         }
