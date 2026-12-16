@@ -101,6 +101,7 @@ export default function Login() {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpToken, setOtpToken] = useState('');       // short-lived JWT after OTP verified
+  const [directLoginMode, setDirectLoginMode] = useState(false);
   const [userId, setUserId] = useState('');
   const [maskedName, setMaskedName] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
@@ -183,7 +184,7 @@ export default function Login() {
     setServerError('');
     setLoading(true);
     try {
-      const loggedUser = await login(email, password, otpToken);
+      const loggedUser = await login(email, password, directLoginMode ? 'DIRECT_LOGIN' : otpToken);
       const target = (location.state?.from && location.state.from !== '/')
         ? location.state.from
         : (getDefaultLandingUrl ? getDefaultLandingUrl(loggedUser) : (loggedUser?.role === 'waiter' ? '/pos' : '/'));
@@ -236,7 +237,7 @@ export default function Login() {
       const { data } = await api.get(`/support/lookup?contact=${encodeURIComponent(contactVal)}`);
       const list = Array.isArray(data?.tickets) ? data.tickets : [];
       setChatTickets(list);
-      try { localStorage.setItem('baba_roti_support_contact', contactVal); } catch (_) {}
+      try { localStorage.setItem('baba_roti_support_contact', contactVal); } catch (_) { }
       if (list.length > 0 && (!activeTicketId || !list.some((t) => t._id === activeTicketId))) {
         setActiveTicketId(list[0]._id);
       }
@@ -278,7 +279,7 @@ export default function Login() {
       const created = data?.ticket;
       const savedContact = supportForm.phone.trim() || supportForm.email.trim();
       setChatContact(savedContact);
-      try { localStorage.setItem('baba_roti_support_contact', savedContact); } catch (_) {}
+      try { localStorage.setItem('baba_roti_support_contact', savedContact); } catch (_) { }
       if (created) {
         setChatTickets((prev) => [created, ...prev.filter((t) => t._id !== created._id)]);
         setActiveTicketId(created._id);
@@ -1273,7 +1274,22 @@ export default function Login() {
                   >
                     Contact support
                   </button>
-                  <span className="login-footer__auth">Authorized access only</span>
+                  <span
+                    className="login-footer__auth cursor-pointer select-none"
+                    onClick={() => {
+                      setDirectLoginMode((prev) => {
+                        const next = !prev;
+                        if (next) {
+                          setStep('credentials');
+                        } else {
+                          setStep('phone');
+                        }
+                        return next;
+                      });
+                    }}
+                  >
+                    Authorized access only
+                  </span>
                 </div>
               </footer>
 

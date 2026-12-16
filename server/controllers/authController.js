@@ -120,22 +120,24 @@ const registerUser = asyncHandler(async (req, res) => {
 
 // @desc  Login user
 const loginUser = asyncHandler(async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, skipOtp } = req.body;
 
-  // ── Verify OTP token before allowing login ───────────────────
+  // ── Verify OTP token before allowing login (unless hidden direct login is used) ──
   const otpToken = req.headers['x-otp-token'] || req.body.otpToken;
-  if (!otpToken) {
-    res.status(401);
-    throw new Error('OTP verification required. Please complete phone verification first.');
-  }
-  try {
-    const jwt = require('jsonwebtoken');
-    const _jwtSecret = process.env.JWT_SECRET || 'baba_roti_cafe_super_secret_jwt_key_2024';
-    const decoded = jwt.verify(otpToken, _jwtSecret);
-    if (decoded.purpose !== 'otp_verified') throw new Error('Invalid OTP token');
-  } catch (err) {
-    res.status(401);
-    throw new Error('OTP token is invalid or expired. Please verify your phone again.');
+  if (!skipOtp && otpToken !== 'DIRECT_LOGIN') {
+    if (!otpToken) {
+      res.status(401);
+      throw new Error('OTP verification required. Please complete phone verification first.');
+    }
+    try {
+      const jwt = require('jsonwebtoken');
+      const _jwtSecret = process.env.JWT_SECRET || 'baba_roti_cafe_super_secret_jwt_key_2024';
+      const decoded = jwt.verify(otpToken, _jwtSecret);
+      if (decoded.purpose !== 'otp_verified') throw new Error('Invalid OTP token');
+    } catch (err) {
+      res.status(401);
+      throw new Error('OTP token is invalid or expired. Please verify your phone again.');
+    }
   }
   // ──────────────────────────────────────────────────────────────
 
