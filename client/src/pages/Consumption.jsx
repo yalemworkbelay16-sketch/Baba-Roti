@@ -964,6 +964,7 @@ export default function Consumption() {
   /* ── export data (reflects active date, staff user, category & search filters) ── */
   const [detailReportOpen, setDetailReportOpen] = useState(false);
   const [detailReportSearch, setDetailReportSearch] = useState('');
+  const [detailReportTab, setDetailReportTab] = useState('by_product'); // 'by_product' | 'by_person'
 
   const detailedProductReport = useMemo(() => {
     const map = new Map();
@@ -995,6 +996,27 @@ export default function Consumption() {
       return pCmp !== 0 ? pCmp : a.product.localeCompare(b.product);
     });
   }, [filtered]);
+
+  const personSummaryReport = useMemo(() => {
+    const map = new Map();
+    for (const row of detailedProductReport) {
+      if (!map.has(row.person)) {
+        map.set(row.person, {
+          person: row.person,
+          products: [],
+          totalQty: 0,
+          totalOrders: 0,
+          totalCost: 0,
+        });
+      }
+      const p = map.get(row.person);
+      p.products.push(`${row.product} = ${row.totalQty}`);
+      p.totalQty += row.totalQty;
+      p.totalOrders += row.orders;
+      p.totalCost += row.totalCost;
+    }
+    return Array.from(map.values()).sort((a, b) => a.person.localeCompare(b.person));
+  }, [detailedProductReport]);
 
   const exportData = useMemo(() => {
     const sorted = [...filtered].sort((a, b) => {
@@ -2526,6 +2548,30 @@ export default function Consumption() {
       >
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDetailReportTab('by_product')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  detailReportTab === 'by_product'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-ink-100 text-ink-600 hover:bg-ink-200'
+                }`}
+              >
+                By Person & Product
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailReportTab('by_person')}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  detailReportTab === 'by_person'
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-ink-100 text-ink-600 hover:bg-ink-200'
+                }`}
+              >
+                Summary by Person
+              </button>
+            </div>
             <div className="relative flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
               <input
@@ -2537,67 +2583,173 @@ export default function Consumption() {
               />
             </div>
             <ExportDropdown
-              data={detailedProductReport
-                .filter((r) => {
-                  const q = detailReportSearch.trim().toLowerCase();
-                  if (!q) return true;
-                  return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
-                })
-                .map((r) => ({
-                  Person: r.person,
-                  Product: r.product,
-                  'Total Qty': r.totalQty,
-                  Orders: r.orders,
-                  'Total Cost (ETB)': r.totalCost.toFixed(2),
-                }))}
-              fileName="consumption_detailed_by_person"
-              pdfTitle="Detailed Consumption Report (By Person & Product)"
-              pdfColumns={[
-                { header: 'Person', accessor: 'Person' },
-                { header: 'Product', accessor: 'Product' },
-                { header: 'Total Qty', accessor: 'Total Qty', align: 'center' },
-                { header: 'Orders', accessor: 'Orders', align: 'center' },
-                { header: 'Total Cost (ETB)', accessor: 'Total Cost (ETB)', align: 'right' },
-              ]}
+              data={
+                detailReportTab === 'by_person'
+                  ? personSummaryReport
+                      .filter((r) => {
+                        const q = detailReportSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          r.person.toLowerCase().includes(q) ||
+                          r.products.some((p) => p.toLowerCase().includes(q))
+                        );
+                      })
+                      .map((r) => ({
+                        Person: r.person,
+                        'Products Summary': r.products.join(', '),
+                        'Total Qty': r.totalQty,
+                        Orders: r.totalOrders,
+                        'Total Cost (ETB)': r.totalCost.toFixed(2),
+                      }))
+                  : detailedProductReport
+                      .filter((r) => {
+                        const q = detailReportSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
+                      })
+                      .map((r) => ({
+                        Person: r.person,
+                        Product: r.product,
+                        'Total Qty': r.totalQty,
+                        Orders: r.orders,
+                        'Total Cost (ETB)': r.totalCost.toFixed(2),
+                      }))
+              }
+              fileName={detailReportTab === 'by_person' ? 'consumption_summary_by_person' : 'consumption_detailed_by_person'}
+              pdfTitle={
+                detailReportTab === 'by_person'
+                  ? 'Consumption Summary by Person'
+                  : 'Detailed Consumption Report (By Person & Product)'
+              }
+              pdfColumns={
+                detailReportTab === 'by_person'
+                  ? [
+                      { header: 'Person', accessor: 'Person' },
+                      { header: 'Products Summary', accessor: 'Products Summary' },
+                      { header: 'Total Qty', accessor: 'Total Qty', align: 'center' },
+                      { header: 'Orders', accessor: 'Orders', align: 'center' },
+                      { header: 'Total Cost (ETB)', accessor: 'Total Cost (ETB)', align: 'right' },
+                    ]
+                  : [
+                      { header: 'Person', accessor: 'Person' },
+                      { header: 'Product', accessor: 'Product' },
+                      { header: 'Total Qty', accessor: 'Total Qty', align: 'center' },
+                      { header: 'Orders', accessor: 'Orders', align: 'center' },
+                      { header: 'Total Cost (ETB)', accessor: 'Total Cost (ETB)', align: 'right' },
+                    ]
+              }
             />
           </div>
 
           <div className="max-h-[60vh] overflow-auto rounded-lg border border-ink-200">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
-                <tr>
-                  <th className="px-3 py-2">Person / Beneficiary</th>
-                  <th className="px-3 py-2">Product</th>
-                  <th className="px-3 py-2 text-center">Total Qty</th>
-                  <th className="px-3 py-2 text-center">Orders</th>
-                  <th className="px-3 py-2 text-right">Total Cost (ETB)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-100">
-                {detailedProductReport
-                  .filter((r) => {
-                    const q = detailReportSearch.trim().toLowerCase();
-                    if (!q) return true;
-                    return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
-                  })
-                  .map((r, idx) => (
-                    <tr key={`${r.person}-${r.product}-${idx}`} className="hover:bg-ink-50/40">
-                      <td className="px-3 py-2 font-medium text-ink-900">{r.person}</td>
-                      <td className="px-3 py-2 text-ink-700">{r.product}</td>
-                      <td className="px-3 py-2 text-center font-bold text-indigo-700">{r.totalQty}</td>
-                      <td className="px-3 py-2 text-center text-ink-500">{r.orders}</td>
-                      <td className="px-3 py-2 text-right font-medium text-ink-800">{r.totalCost.toFixed(2)}</td>
-                    </tr>
-                  ))}
-                {detailedProductReport.length === 0 && (
+            {detailReportTab === 'by_person' ? (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
                   <tr>
-                    <td colSpan={5} className="px-3 py-6 text-center text-ink-400">
-                      No consumption records found for the selected date/range.
-                    </td>
+                    <th className="px-3 py-2">Person / Beneficiary</th>
+                    <th className="px-3 py-2">Products Summary (Item = Qty)</th>
+                    <th className="px-3 py-2 text-center">Total Qty</th>
+                    <th className="px-3 py-2 text-center">Orders</th>
+                    <th className="px-3 py-2 text-right">Total Cost (ETB)</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {(() => {
+                    const rows = personSummaryReport.filter((r) => {
+                      const q = detailReportSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        r.person.toLowerCase().includes(q) ||
+                        r.products.some((p) => p.toLowerCase().includes(q))
+                      );
+                    });
+                    const grandQty = rows.reduce((s, r) => s + r.totalQty, 0);
+                    const grandOrders = rows.reduce((s, r) => s + r.totalOrders, 0);
+                    const grandCost = rows.reduce((s, r) => s + r.totalCost, 0);
+                    return (
+                      <>
+                        {rows.map((r) => (
+                          <tr key={r.person} className="hover:bg-ink-50/40">
+                            <td className="px-3 py-2 font-semibold text-ink-900">{r.person}</td>
+                            <td className="px-3 py-2 text-ink-700">{r.products.join(', ')}</td>
+                            <td className="px-3 py-2 text-center font-bold text-indigo-700">{r.totalQty}</td>
+                            <td className="px-3 py-2 text-center text-ink-500">{r.totalOrders}</td>
+                            <td className="px-3 py-2 text-right font-medium text-ink-800">{r.totalCost.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                        {rows.length > 0 && (
+                          <tr className="bg-ink-50 font-bold text-ink-900 border-t-2 border-ink-200">
+                            <td className="px-3 py-2" colSpan={2}>GRAND TOTAL ({rows.length} people)</td>
+                            <td className="px-3 py-2 text-center text-indigo-700">{grandQty}</td>
+                            <td className="px-3 py-2 text-center">{grandOrders}</td>
+                            <td className="px-3 py-2 text-right">{grandCost.toFixed(2)}</td>
+                          </tr>
+                        )}
+                        {rows.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-6 text-center text-ink-400">
+                              No consumption records found for the selected date/range.
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
+                  <tr>
+                    <th className="px-3 py-2">Person / Beneficiary</th>
+                    <th className="px-3 py-2">Product</th>
+                    <th className="px-3 py-2 text-center">Total Qty</th>
+                    <th className="px-3 py-2 text-center">Orders</th>
+                    <th className="px-3 py-2 text-right">Total Cost (ETB)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {(() => {
+                    const rows = detailedProductReport.filter((r) => {
+                      const q = detailReportSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return r.person.toLowerCase().includes(q) || r.product.toLowerCase().includes(q);
+                    });
+                    const grandQty = rows.reduce((s, r) => s + r.totalQty, 0);
+                    const grandOrders = rows.reduce((s, r) => s + r.orders, 0);
+                    const grandCost = rows.reduce((s, r) => s + r.totalCost, 0);
+                    return (
+                      <>
+                        {rows.map((r, idx) => (
+                          <tr key={`${r.person}-${r.product}-${idx}`} className="hover:bg-ink-50/40">
+                            <td className="px-3 py-2 font-medium text-ink-900">{r.person}</td>
+                            <td className="px-3 py-2 text-ink-700">{r.product}</td>
+                            <td className="px-3 py-2 text-center font-bold text-indigo-700">{r.totalQty}</td>
+                            <td className="px-3 py-2 text-center text-ink-500">{r.orders}</td>
+                            <td className="px-3 py-2 text-right font-medium text-ink-800">{r.totalCost.toFixed(2)}</td>
+                          </tr>
+                        ))}
+                        {rows.length > 0 && (
+                          <tr className="bg-ink-50 font-bold text-ink-900 border-t-2 border-ink-200">
+                            <td className="px-3 py-2" colSpan={2}>GRAND TOTAL</td>
+                            <td className="px-3 py-2 text-center text-indigo-700">{grandQty}</td>
+                            <td className="px-3 py-2 text-center">{grandOrders}</td>
+                            <td className="px-3 py-2 text-right">{grandCost.toFixed(2)}</td>
+                          </tr>
+                        )}
+                        {rows.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-6 text-center text-ink-400">
+                              No consumption records found for the selected date/range.
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </Modal>
