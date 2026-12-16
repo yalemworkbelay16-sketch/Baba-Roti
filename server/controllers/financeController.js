@@ -1,11 +1,6 @@
 const asyncHandler = require('express-async-handler');
 const FinanceAccount = require('../models/FinanceAccount');
 const FinanceEntry = require('../models/FinanceEntry');
-const SalesRecord = require('../models/SalesRecord');
-const POSOrder = require('../models/POSOrder');
-const Purchase = require('../models/Purchase');
-const Expense = require('../models/Expense');
-const HRPayroll = require('../models/HRPayroll');
 
 const DEFAULT_ACCOUNTS = [
   { code: '1010', name: 'Main Cash Drawer', type: 'Asset', subType: 'Cash', balance: 0 },
@@ -15,9 +10,9 @@ const DEFAULT_ACCOUNTS = [
   { code: '2010', name: 'Accounts Payable (Suppliers)', type: 'Liability', subType: 'Payable', balance: 0 },
   { code: '2200', name: 'VAT Payable (Net)', type: 'Liability', subType: 'Tax', balance: 0 },
   { code: '3000', name: 'Owner Equity', type: 'Equity', subType: 'General', balance: 0 },
-  { code: '4000', name: 'Restaurant & Digital Menu Sales', type: 'Revenue', subType: 'General', balance: 0 },
+  { code: '4000', name: 'Sales & Service Revenue', type: 'Revenue', subType: 'General', balance: 0 },
   { code: '5000', name: 'Cost of Goods Sold (COGS)', type: 'Expense', subType: 'COGS', balance: 0 },
-  { code: '6000', name: 'Overhead & Operating Expenses', type: 'Expense', subType: 'Operating', balance: 0 },
+  { code: '6000', name: 'Operating & Overhead Expenses', type: 'Expense', subType: 'Operating', balance: 0 },
   { code: '6100', name: 'Payroll & Staff Salaries', type: 'Expense', subType: 'Operating', balance: 0 },
 ];
 
@@ -28,6 +23,7 @@ const ensureDefaultAccounts = async () => {
   }
 };
 
+// Standalone ERP Finance Dashboard (independent from other modules until auto-sync is enabled)
 const getFinanceDashboard = asyncHandler(async (req, res) => {
   await ensureDefaultAccounts();
 
@@ -42,40 +38,26 @@ const getFinanceDashboard = asyncHandler(async (req, res) => {
     }
   }
 
-  const saleQuery = Object.keys(dateFilter).length ? { saleDate: dateFilter } : {};
-  const posQuery = Object.keys(dateFilter).length ? { createdAt: dateFilter } : {};
-  const purchaseQuery = Object.keys(dateFilter).length ? { purchaseDate: dateFilter } : {};
-  const expenseQuery = Object.keys(dateFilter).length ? { date: dateFilter } : {};
+  const entryQuery = Object.keys(dateFilter).length ? { date: dateFilter } : {};
 
-  const [sales, posOrders, purchases, overheads, payrolls, accounts, entries] = await Promise.all([
-    SalesRecord.find(saleQuery).select('totalRevenue grandTotal totalTax').lean(),
-    POSOrder.find(posQuery).select('totalAmount vatAmount status').lean(),
-    Purchase.find(purchaseQuery).select('totalAmount vatAmount').lean(),
-    Expense.find(expenseQuery).select('amount category').lean(),
-    HRPayroll.find({}).select('netPay baseSalary').lean(),
+  const [accounts, entries] = await Promise.all([
     FinanceAccount.find({ isActive: true }).sort({ code: 1 }).lean(),
-    FinanceEntry.find(Object.keys(dateFilter).length ? { date: dateFilter } : {}).sort({ date: -1 }).lean(),
+    FinanceEntry.find(entryQuery).sort({ date: -1 }).lean(),
   ]);
 
-  const salesRev = sales.reduce((s, x) => s + (Number(x.grandTotal || x.totalRevenue) || 0), 0);
-  const posRev = posOrders
-    .filter((o) => o.status !== 'cancelled')
-    .reduce((s, x) => s + (Number(x.totalAmount) || 0), 0);
-  const totalRevenue = salesRev + posRev;
-  const outputVat =
-    sales.reduce((s, x) => s + (Number(x.totalTax) || 0), 0) +
-    posOrders.reduce((s, x) => s + (Number(x.vatAmount) || 0), 0);
-  const totalPurchases = purchases.reduce((s, x) => s + (Number(x.totalAmount) || 0), 0);
-  const inputVat = purchases.reduce((s, x) => s + (Number(x.vatAmount) || 0), 0);
-  const totalOverhead = overheads.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-  const totalPayroll = payrolls.reduce((s, x) => s + (Number(x.netPay) || 0), 0);
-
-  const netProfit = totalRevenue - totalPurchases - totalOverhead - totalPayroll;
-  const netVatPayable = Math.max(0, outputVat - inputVat);
-
+  const revenues = entries.filter((e) => e.entryType === 'revenue');
+  const expenses = entries.filter((e) => e.entryType === 'expense');
   const payables = entries.filter((e) => e.entryType === 'payable');
   const receivables = entries.filter((e) => e.entryType === 'receivable');
   const budgets = entries.filter((e) => e.entryType === 'budget');
+
+  const totalRevenue = revenues.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const totalExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const outputVat = [...revenues, ...receivables].reduce((s, e) => s + (Number(e.vatAmount) || 0), 0);
+  const inputVat = [...expenses, ...payables].reduce((s, e) => s + (Number(e.vatAmount) || 0), 0);
+
+  const netProfit = totalRevenue - totalExpenses;
+  const netVatPayable = Math.max(0, outputVat - inputVat);
 
   const totalPayablesPending = payables.reduce((s, e) => s + Math.max(0, (e.amount || 0) - (e.paidAmount || 0)), 0);
   const totalReceivablesPending = receivables.reduce((s, e) => s + Math.max(0, (e.amount || 0) - (e.paidAmount || 0)), 0);
@@ -83,14 +65,14 @@ const getFinanceDashboard = asyncHandler(async (req, res) => {
     .filter((a) => ['Cash', 'Bank', 'Petty Cash'].includes(a.subType))
     .reduce((s, a) => s + (Number(a.balance) || 0), 0);
 
-  const overheadByCategory = {};
-  for (const oh of overheads) {
-    const cat = oh.category || 'General';
-    overheadByCategory[cat] = (overheadByCategory[cat] || 0) + (Number(oh.amount) || 0);
+  const expenseByCategory = {};
+  for (const ex of expenses) {
+    const cat = ex.category || 'General';
+    expenseByCategory[cat] = (expenseByCategory[cat] || 0) + (Number(ex.amount) || 0);
   }
 
   const budgetComparison = budgets.map((b) => {
-    const actual = overheadByCategory[b.category] || 0;
+    const actual = expenseByCategory[b.category] || 0;
     return {
       _id: b._id,
       category: b.category,
@@ -103,9 +85,7 @@ const getFinanceDashboard = asyncHandler(async (req, res) => {
   res.json({
     summary: {
       totalRevenue,
-      totalPurchases,
-      totalOverhead,
-      totalPayroll,
+      totalExpenses,
       netProfit,
       outputVat,
       inputVat,
@@ -183,11 +163,18 @@ const createEntry = asyncHandler(async (req, res) => {
     createdBy: req.user?._id || null,
   });
 
+  // Update Cash/Bank account balance automatically for standalone revenue/expense entries if debitAccount/creditAccount is an account ID
+  if (entryType === 'revenue' && debitAccount) {
+    await FinanceAccount.findByIdAndUpdate(debitAccount, { $inc: { balance: numAmount } }).catch(() => {});
+  } else if (entryType === 'expense' && creditAccount) {
+    await FinanceAccount.findByIdAndUpdate(creditAccount, { $inc: { balance: -numAmount } }).catch(() => {});
+  }
+
   res.status(201).json(entry);
 });
 
 const recordPayment = asyncHandler(async (req, res) => {
-  const { paymentAmount, paymentMethod } = req.body;
+  const { paymentAmount, paymentMethod, accountId } = req.body;
   const entry = await FinanceEntry.findById(req.params.id);
   if (!entry) return res.status(404).json({ message: 'Finance entry not found' });
 
@@ -196,6 +183,11 @@ const recordPayment = asyncHandler(async (req, res) => {
   if (paymentMethod) entry.paymentMethod = paymentMethod;
   entry.status = entry.paidAmount >= entry.amount ? 'Paid' : entry.paidAmount > 0 ? 'Partial' : 'Pending';
   await entry.save();
+
+  if (accountId && addPay > 0) {
+    const delta = entry.entryType === 'receivable' ? addPay : -addPay;
+    await FinanceAccount.findByIdAndUpdate(accountId, { $inc: { balance: delta } }).catch(() => {});
+  }
 
   res.json(entry);
 });

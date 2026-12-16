@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Landmark, TrendingUp, Wallet, FileSpreadsheet, Receipt, Percent, Target,
-  Plus, RefreshCw, CheckCircle2, Trash2, DollarSign, Building2
+  Plus, RefreshCw, Trash2, Building2, ArrowDownCircle, ArrowUpCircle, Sparkles
 } from 'lucide-react';
 import api from '../api/axios';
 import Button from '../components/ui/Button';
@@ -12,6 +12,7 @@ const fmt = (n) => `ETB ${Number(n || 0).toLocaleString('en-US', { minimumFracti
 
 const TABS = [
   { id: 'overview', label: 'Overview & Statements', icon: TrendingUp },
+  { id: 'transactions', label: 'Income & Expenses', icon: ArrowUpCircle },
   { id: 'cash', label: 'Cash & Bank', icon: Wallet },
   { id: 'payables', label: 'Accounts Payable (AP)', icon: Receipt },
   { id: 'receivables', label: 'Accounts Receivable (AR)', icon: FileSpreadsheet },
@@ -35,7 +36,7 @@ export default function FinanceERP() {
   // Modals
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryForm, setEntryForm] = useState({
-    entryType: 'payable',
+    entryType: 'revenue',
     reference: '',
     date: new Date().toISOString().slice(0, 10),
     dueDate: '',
@@ -63,6 +64,7 @@ export default function FinanceERP() {
   const [payModalEntry, setPayModalEntry] = useState(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('Cash');
+  const [payAccountId, setPayAccountId] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -83,7 +85,17 @@ export default function FinanceERP() {
     loadData();
   }, [loadData]);
 
+  const { summary = {}, accounts = [], entries = [], budgetComparison = [] } = data;
+  const cashAccounts = accounts.filter((a) => ['Cash', 'Bank', 'Petty Cash'].includes(a.subType));
+  const revenues = entries.filter((e) => e.entryType === 'revenue');
+  const expenses = entries.filter((e) => e.entryType === 'expense');
+  const incomeAndExpenses = entries.filter((e) => e.entryType === 'revenue' || e.entryType === 'expense');
+  const payables = entries.filter((e) => e.entryType === 'payable');
+  const receivables = entries.filter((e) => e.entryType === 'receivable');
+  const journals = entries.filter((e) => e.entryType === 'journal');
+
   const openNewEntry = (type) => {
+    const defaultCashId = cashAccounts[0]?._id || '';
     setEntryForm({
       entryType: type,
       reference: '',
@@ -95,8 +107,8 @@ export default function FinanceERP() {
       amount: '',
       vatAmount: '',
       paymentMethod: 'Cash',
-      debitAccount: '',
-      creditAccount: '',
+      debitAccount: type === 'revenue' ? defaultCashId : '',
+      creditAccount: type === 'expense' ? defaultCashId : '',
     });
     setEntryModalOpen(true);
   };
@@ -131,6 +143,7 @@ export default function FinanceERP() {
       await api.post(`/finance/entries/${payModalEntry._id}/pay`, {
         paymentAmount: Number(payAmount) || 0,
         paymentMethod: payMethod,
+        accountId: payAccountId || cashAccounts[0]?._id || '',
       });
       setPayModalEntry(null);
       setPayAmount('');
@@ -150,20 +163,15 @@ export default function FinanceERP() {
     }
   };
 
-  const { summary = {}, accounts = [], entries = [], budgetComparison = [] } = data;
-  const payables = entries.filter((e) => e.entryType === 'payable');
-  const receivables = entries.filter((e) => e.entryType === 'receivable');
-  const journals = entries.filter((e) => e.entryType === 'journal');
-  const cashAccounts = accounts.filter((a) => ['Cash', 'Bank', 'Petty Cash'].includes(a.subType));
-
   const statementExportData = [
-    { Line: 'Total Revenue (POS & Digital Menu)', Amount: Number(summary.totalRevenue || 0).toFixed(2) },
-    { Line: 'Cost of Goods Sold / Purchases', Amount: Number(summary.totalPurchases || 0).toFixed(2) },
-    { Line: 'Overhead & Operating Expenses', Amount: Number(summary.totalOverhead || 0).toFixed(2) },
-    { Line: 'Payroll & Staff Salaries', Amount: Number(summary.totalPayroll || 0).toFixed(2) },
+    { Line: 'Total Revenue', Amount: Number(summary.totalRevenue || 0).toFixed(2) },
+    { Line: 'Total Expenses', Amount: Number(summary.totalExpenses || 0).toFixed(2) },
     { Line: 'Net Profit / (Loss)', Amount: Number(summary.netProfit || 0).toFixed(2) },
-    { Line: 'Output VAT (Sales)', Amount: Number(summary.outputVat || 0).toFixed(2) },
-    { Line: 'Input VAT (Purchases)', Amount: Number(summary.inputVat || 0).toFixed(2) },
+    { Line: 'Cash & Bank Balances', Amount: Number(summary.totalCashAndBank || 0).toFixed(2) },
+    { Line: 'Accounts Receivable (AR)', Amount: Number(summary.totalReceivablesPending || 0).toFixed(2) },
+    { Line: 'Accounts Payable (AP)', Amount: Number(summary.totalPayablesPending || 0).toFixed(2) },
+    { Line: 'Output VAT', Amount: Number(summary.outputVat || 0).toFixed(2) },
+    { Line: 'Input VAT', Amount: Number(summary.inputVat || 0).toFixed(2) },
     { Line: 'Net VAT Payable', Amount: Number(summary.netVatPayable || 0).toFixed(2) },
   ];
 
@@ -172,11 +180,16 @@ export default function FinanceERP() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#0d2d80] to-[#1a56db] p-5 text-white shadow-md">
         <div>
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            <Landmark size={22} /> Finance Management ERP
-          </h1>
-          <p className="text-xs text-blue-100 mt-0.5">
-            General Ledger, Accounts Payable/Receivable, Cash & Bank, VAT Summary, Budgets & Financial Statements
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold flex items-center gap-2">
+              <Landmark size={22} /> Finance Management ERP
+            </h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+              <Sparkles size={11} /> Standalone Mode • Auto-Sync with POS, Purchases & HR: Coming Soon
+            </span>
+          </div>
+          <p className="text-xs text-blue-100 mt-1">
+            Independent Finance System: Income, Expenses, Cash & Bank, Payables (AP), Receivables (AR), Ledger, VAT & Budgets
           </p>
         </div>
 
@@ -185,14 +198,14 @@ export default function FinanceERP() {
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs text-white placeholder-white/70"
+            className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs text-white"
             title="Start Date"
           />
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs text-white placeholder-white/70"
+            className="rounded-lg bg-white/15 border border-white/25 px-2.5 py-1.5 text-xs text-white"
             title="End Date"
           />
           <button
@@ -212,6 +225,10 @@ export default function FinanceERP() {
           <p className="text-base font-bold text-emerald-700 mt-1">{fmt(summary.totalRevenue)}</p>
         </div>
         <div className="rounded-xl border border-ink-200 bg-white p-3.5 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase text-ink-400">Total Expenses</p>
+          <p className="text-base font-bold text-red-600 mt-1">{fmt(summary.totalExpenses)}</p>
+        </div>
+        <div className="rounded-xl border border-ink-200 bg-white p-3.5 shadow-2xs">
           <p className="text-[11px] font-semibold uppercase text-ink-400">Net Profit</p>
           <p className={`text-base font-bold mt-1 ${(summary.netProfit || 0) >= 0 ? 'text-blue-700' : 'text-red-600'}`}>
             {fmt(summary.netProfit)}
@@ -228,10 +245,6 @@ export default function FinanceERP() {
         <div className="rounded-xl border border-ink-200 bg-white p-3.5 shadow-2xs">
           <p className="text-[11px] font-semibold uppercase text-ink-400">Receivables (AR)</p>
           <p className="text-base font-bold text-indigo-700 mt-1">{fmt(summary.totalReceivablesPending)}</p>
-        </div>
-        <div className="rounded-xl border border-ink-200 bg-white p-3.5 shadow-2xs">
-          <p className="text-[11px] font-semibold uppercase text-ink-400">Net VAT Payable</p>
-          <p className="text-base font-bold text-purple-700 mt-1">{fmt(summary.netVatPayable)}</p>
         </div>
       </div>
 
@@ -258,26 +271,32 @@ export default function FinanceERP() {
       {/* TAB 1: OVERVIEW & STATEMENTS */}
       {activeTab === 'overview' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-ink-900">Income Statement (P&L) & Financial Summary</h2>
-            <ExportDropdown
-              data={statementExportData}
-              fileName="baba_roti_financial_statement"
-              pdfTitle="Baba Roti - Financial Statement (P&L)"
-              pdfColumns={[
-                { header: 'Statement Line', accessor: 'Line' },
-                { header: 'Amount (ETB)', accessor: 'Amount', align: 'right' },
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <Button variant="brass" onClick={() => openNewEntry('revenue')}>
+                <Plus size={14} /> Record Income
+              </Button>
+              <Button variant="ghost" onClick={() => openNewEntry('expense')}>
+                <Plus size={14} /> Record Expense
+              </Button>
+              <ExportDropdown
+                data={statementExportData}
+                fileName="baba_roti_financial_statement"
+                pdfTitle="Baba Roti - Financial Statement (P&L)"
+                pdfColumns={[
+                  { header: 'Statement Line', accessor: 'Line' },
+                  { header: 'Amount (ETB)', accessor: 'Amount', align: 'right' },
+                ]}
+              />
+            </div>
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
             <div className="rounded-xl border border-ink-200 bg-white p-4 shadow-2xs space-y-2.5">
               <h3 className="text-xs font-bold uppercase text-ink-500 border-b pb-2">Income Statement (P&L)</h3>
-              <div className="flex justify-between text-xs"><span>Total Revenue (Sales)</span><span className="font-semibold text-emerald-700">{fmt(summary.totalRevenue)}</span></div>
-              <div className="flex justify-between text-xs"><span>Less: Purchases / COGS</span><span className="font-semibold text-red-600">({fmt(summary.totalPurchases)})</span></div>
-              <div className="flex justify-between text-xs"><span>Less: Overhead Expenses</span><span className="font-semibold text-red-600">({fmt(summary.totalOverhead)})</span></div>
-              <div className="flex justify-between text-xs"><span>Less: Payroll & Salaries</span><span className="font-semibold text-red-600">({fmt(summary.totalPayroll)})</span></div>
+              <div className="flex justify-between text-xs"><span>Total Revenue ({revenues.length} entries)</span><span className="font-semibold text-emerald-700">{fmt(summary.totalRevenue)}</span></div>
+              <div className="flex justify-between text-xs"><span>Less: Total Expenses ({expenses.length} entries)</span><span className="font-semibold text-red-600">({fmt(summary.totalExpenses)})</span></div>
               <div className="flex justify-between text-sm font-bold border-t pt-2">
                 <span>Net Profit / (Loss)</span>
                 <span className={(summary.netProfit || 0) >= 0 ? 'text-emerald-700' : 'text-red-600'}>{fmt(summary.netProfit)}</span>
@@ -295,7 +314,66 @@ export default function FinanceERP() {
         </div>
       )}
 
-      {/* TAB 2: CASH & BANK */}
+      {/* TAB 2: INCOME & EXPENSES (STANDALONE) */}
+      {activeTab === 'transactions' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-ink-900">Standalone Income & Expense Entries</h2>
+            <div className="flex items-center gap-2">
+              <Button variant="brass" onClick={() => openNewEntry('revenue')}><Plus size={14} /> Add Income</Button>
+              <Button variant="ghost" onClick={() => openNewEntry('expense')}><Plus size={14} /> Add Expense</Button>
+            </div>
+          </div>
+          <div className="overflow-auto rounded-xl border border-ink-200 bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b">
+                <tr>
+                  <th className="px-3 py-2.5">Ref</th>
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">Type</th>
+                  <th className="px-3 py-2.5">Category</th>
+                  <th className="px-3 py-2.5">Description</th>
+                  <th className="px-3 py-2.5 text-right">Amount</th>
+                  <th className="px-3 py-2.5 text-right">VAT</th>
+                  <th className="px-3 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {incomeAndExpenses.map((e) => (
+                  <tr key={e._id} className="hover:bg-ink-50/40">
+                    <td className="px-3 py-2 font-mono">{e.reference}</td>
+                    <td className="px-3 py-2">{e.date ? new Date(e.date).toLocaleDateString() : '—'}</td>
+                    <td className="px-3 py-2">
+                      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        e.entryType === 'revenue' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                        {e.entryType === 'revenue' ? <ArrowDownCircle size={10} /> : <ArrowUpCircle size={10} />}
+                        {e.entryType === 'revenue' ? 'Income' : 'Expense'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">{e.category}</td>
+                    <td className="px-3 py-2 text-ink-600">{e.description || e.partyName || '—'}</td>
+                    <td className={`px-3 py-2 text-right font-bold ${e.entryType === 'revenue' ? 'text-emerald-700' : 'text-red-600'}`}>
+                      {fmt(e.amount)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-ink-500">{fmt(e.vatAmount)}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button type="button" onClick={() => handleDeleteEntry(e._id)} className="text-red-500 hover:text-red-700 p-1">
+                        <Trash2 size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {incomeAndExpenses.length === 0 && (
+                  <tr><td colSpan={8} className="px-3 py-6 text-center text-ink-400">No income or expense entries recorded yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: CASH & BANK */}
       {activeTab === 'cash' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -320,7 +398,7 @@ export default function FinanceERP() {
         </div>
       )}
 
-      {/* TAB 3 & 4: PAYABLES & RECEIVABLES */}
+      {/* TAB 4 & 5: PAYABLES & RECEIVABLES */}
       {(activeTab === 'payables' || activeTab === 'receivables') && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -367,7 +445,7 @@ export default function FinanceERP() {
                         {bal > 0 && (
                           <button
                             type="button"
-                            onClick={() => { setPayModalEntry(e); setPayAmount(String(bal)); }}
+                            onClick={() => { setPayModalEntry(e); setPayAmount(String(bal)); setPayAccountId(cashAccounts[0]?._id || ''); }}
                             className="rounded bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
                           >
                             Pay
@@ -389,7 +467,7 @@ export default function FinanceERP() {
         </div>
       )}
 
-      {/* TAB 5: CHART OF ACCOUNTS & JOURNAL */}
+      {/* TAB 6: CHART OF ACCOUNTS & JOURNAL */}
       {activeTab === 'ledger' && (
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-ink-200 bg-white p-4">
@@ -442,21 +520,21 @@ export default function FinanceERP() {
         </div>
       )}
 
-      {/* TAB 6: VAT & TAX */}
+      {/* TAB 7: VAT & TAX */}
       {activeTab === 'vat' && (
         <div className="rounded-xl border border-ink-200 bg-white p-5 max-w-xl space-y-3">
-          <h2 className="text-sm font-bold text-ink-900">VAT & Tax Summary</h2>
-          <div className="flex justify-between text-xs border-b pb-2"><span>Output VAT (Collected on Sales)</span><span className="font-bold text-emerald-700">{fmt(summary.outputVat)}</span></div>
-          <div className="flex justify-between text-xs border-b pb-2"><span>Input VAT (Paid on Purchases)</span><span className="font-bold text-blue-700">{fmt(summary.inputVat)}</span></div>
+          <h2 className="text-sm font-bold text-ink-900">VAT & Tax Summary (Standalone)</h2>
+          <div className="flex justify-between text-xs border-b pb-2"><span>Output VAT (Income & Receivables)</span><span className="font-bold text-emerald-700">{fmt(summary.outputVat)}</span></div>
+          <div className="flex justify-between text-xs border-b pb-2"><span>Input VAT (Expenses & Payables)</span><span className="font-bold text-blue-700">{fmt(summary.inputVat)}</span></div>
           <div className="flex justify-between text-sm font-bold pt-1"><span>Net VAT Payable</span><span className="text-purple-700">{fmt(summary.netVatPayable)}</span></div>
         </div>
       )}
 
-      {/* TAB 7: BUDGETS */}
+      {/* TAB 8: BUDGETS */}
       {activeTab === 'budgets' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-ink-900">Monthly Budgets vs Actual Overhead</h2>
+            <h2 className="text-sm font-bold text-ink-900">Monthly Budgets vs Actual Expenses</h2>
             <Button variant="brass" onClick={() => openNewEntry('budget')}><Plus size={14} /> Set Category Budget</Button>
           </div>
           <div className="overflow-auto rounded-xl border border-ink-200 bg-white">
@@ -489,18 +567,43 @@ export default function FinanceERP() {
               <input type="date" value={entryForm.date} onChange={(e) => setEntryForm({ ...entryForm, date: e.target.value })} className="w-full rounded-lg border px-2.5 py-1.5" required />
             </div>
             <div>
-              <label className="block font-semibold mb-1">{entryForm.entryType === 'budget' ? 'Category' : 'Party / Name'}</label>
-              {entryForm.entryType === 'budget' ? (
-                <input type="text" value={entryForm.category} onChange={(e) => setEntryForm({ ...entryForm, category: e.target.value })} placeholder="e.g. Utilities, Rent" className="w-full rounded-lg border px-2.5 py-1.5" required />
+              <label className="block font-semibold mb-1">{['budget', 'revenue', 'expense'].includes(entryForm.entryType) ? 'Category' : 'Party / Name'}</label>
+              {['budget', 'revenue', 'expense'].includes(entryForm.entryType) ? (
+                <input type="text" value={entryForm.category} onChange={(e) => setEntryForm({ ...entryForm, category: e.target.value })} placeholder="e.g. Sales, Utilities, Rent" className="w-full rounded-lg border px-2.5 py-1.5" required />
               ) : (
                 <input type="text" value={entryForm.partyName} onChange={(e) => setEntryForm({ ...entryForm, partyName: e.target.value })} placeholder="Supplier / Customer" className="w-full rounded-lg border px-2.5 py-1.5" />
               )}
             </div>
           </div>
-          <div>
-            <label className="block font-semibold mb-1">Amount (ETB) *</label>
-            <input type="number" min="0" step="0.01" value={entryForm.amount} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })} className="w-full rounded-lg border px-2.5 py-1.5" required />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block font-semibold mb-1">Amount (ETB) *</label>
+              <input type="number" min="0" step="0.01" value={entryForm.amount} onChange={(e) => setEntryForm({ ...entryForm, amount: e.target.value })} className="w-full rounded-lg border px-2.5 py-1.5" required />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">VAT Amount (ETB)</label>
+              <input type="number" min="0" step="0.01" value={entryForm.vatAmount} onChange={(e) => setEntryForm({ ...entryForm, vatAmount: e.target.value })} className="w-full rounded-lg border px-2.5 py-1.5" />
+            </div>
           </div>
+          {(entryForm.entryType === 'revenue' || entryForm.entryType === 'expense') && cashAccounts.length > 0 && (
+            <div>
+              <label className="block font-semibold mb-1">{entryForm.entryType === 'revenue' ? 'Deposit To Account' : 'Pay From Account'}</label>
+              <select
+                value={entryForm.entryType === 'revenue' ? entryForm.debitAccount : entryForm.creditAccount}
+                onChange={(e) =>
+                  setEntryForm({
+                    ...entryForm,
+                    [entryForm.entryType === 'revenue' ? 'debitAccount' : 'creditAccount']: e.target.value,
+                  })
+                }
+                className="w-full rounded-lg border px-2.5 py-1.5 bg-white"
+              >
+                {cashAccounts.map((a) => (
+                  <option key={a._id} value={a._id}>{a.code} — {a.name} ({fmt(a.balance)})</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="block font-semibold mb-1">Description</label>
             <input type="text" value={entryForm.description} onChange={(e) => setEntryForm({ ...entryForm, description: e.target.value })} className="w-full rounded-lg border px-2.5 py-1.5" />
@@ -554,6 +657,14 @@ export default function FinanceERP() {
           <div>
             <label className="block font-semibold mb-1">Payment Amount (ETB) *</label>
             <input type="number" min="0.01" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className="w-full rounded-lg border px-2.5 py-1.5" required />
+          </div>
+          <div>
+            <label className="block font-semibold mb-1">Cash / Bank Account</label>
+            <select value={payAccountId} onChange={(e) => setPayAccountId(e.target.value)} className="w-full rounded-lg border px-2.5 py-1.5 bg-white">
+              {cashAccounts.map((a) => (
+                <option key={a._id} value={a._id}>{a.code} — {a.name} ({fmt(a.balance)})</option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="block font-semibold mb-1">Payment Method</label>

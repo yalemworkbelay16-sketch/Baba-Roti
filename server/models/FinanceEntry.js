@@ -4,7 +4,7 @@ const financeEntrySchema = new mongoose.Schema(
   {
     entryType: {
       type: String,
-      enum: ['journal', 'payable', 'receivable', 'cash_transfer', 'budget'],
+      enum: ['journal', 'payable', 'receivable', 'cash_transfer', 'budget', 'revenue', 'expense'],
       required: true,
     },
     reference: { type: String, trim: true, default: '' },
