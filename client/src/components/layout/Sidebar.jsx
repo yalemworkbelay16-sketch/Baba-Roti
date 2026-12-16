@@ -606,7 +606,7 @@ const Sidebar = ({
   ].filter(Boolean);
 
   const financeItems = [
-    canSeeNav('expenses') && { to: '/finance-erp', label: isAmharic ? 'ፋይናንስ ኢአርፒ' : 'Finance ERP', icon: SavingsRoundedIcon },
+    canSeeNav('expenses') && { to: '/finance-erp', label: isAmharic ? 'ፋይናንስ ኢአርፒ (በቅርቡ)' : 'Finance ERP (Coming Soon)', icon: SavingsRoundedIcon },
     canSeeNav('expenses') && { to: '/expenses', label: t('nav.expenses'), icon: ReceiptLongRoundedIcon },
     canSeeNav('analytics') && { to: '/analytics', label: t('nav.analytics'), icon: TrendingUpRoundedIcon },
   ].filter(Boolean);
@@ -1154,7 +1154,13 @@ const Sidebar = ({
                 collapsed={collapsed}
               >
                 {canSeeNav('expenses') && (
-                  <SubLink to="/finance-erp" label={isAmharic ? 'ፋይናንስ ኢአርፒ' : 'Finance ERP'} icon={SavingsRoundedIcon} onClick={onClose} />
+                  <SubLink
+                    to="/finance-erp"
+                    label={isAmharic ? 'ፋይናንስ ኢአርፒ' : 'Finance ERP'}
+                    icon={SavingsRoundedIcon}
+                    badge={isAmharic ? 'በቅርቡ' : 'Coming Soon'}
+                    onClick={onClose}
+                  />
                 )}
                 {canSeeNav('expenses') && (
                   <SubLink to="/expenses" label={t('nav.expenses')} icon={ReceiptLongRoundedIcon} onClick={onClose} />
