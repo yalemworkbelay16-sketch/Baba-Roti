@@ -1,9 +1,12 @@
 const asyncHandler = require('express-async-handler');
+const bcrypt = require('bcryptjs');
 const PurchaseRequest = require('../models/PurchaseRequest');
 const RawMaterial = require('../models/RawMaterial');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const { sendToOne, sendTelegram, HOTEL } = require('../utils/telegramNotifier');
+
+const APPROVER_ROLES = ['admin', 'manager', 'operation_manager', 'owner', 'dev'];
 
 const escapeHtml = (s) =>
   String(s ?? '')
@@ -11,11 +14,34 @@ const escapeHtml = (s) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
-const APPROVER_ROLES = ['admin', 'manager', 'operation_manager', 'owner', 'dev'];
+const verifyUserPassword = async (userId, password) => {
+  if (!password) return null;
+  const user = await User.findById(userId).select('+password');
+  if (!user || !user.password) return null;
+  const ok = await bcrypt.compare(String(password), user.password);
+  return ok ? user : null;
+};
 
+const getAssignedIds = (pr) => {
+  const ids = new Set();
+  if (Array.isArray(pr.assignedApprovers)) {
+    for (const id of pr.assignedApprovers) {
+      if (id) ids.add(String(id._id || id));
+    }
+  }
+  if (pr.assignedApprover) {
+    ids.add(String(pr.assignedApprover._id || pr.assignedApprover));
+  }
+  return Array.from(ids);
+};
+
+// Strict check: if specific approvers (1 or 2) are assigned, ONLY those assigned users can approve/reject.
 const canApproveRequest = (user, pr) => {
   if (!user) return false;
-  if (pr.assignedApprover && String(pr.assignedApprover) === String(user._id)) return true;
+  const assignedIds = getAssignedIds(pr);
+  if (assignedIds.length > 0) {
+    return assignedIds.includes(String(user._id));
+  }
   return APPROVER_ROLES.includes(user.role) || Boolean(user.capabilities?.approveGoods);
 };
 
@@ -24,6 +50,7 @@ const getPurchaseRequests = asyncHandler(async (req, res) => {
     .populate('items.material', 'name code unit unitCost currentStock')
     .populate('requestedBy', 'name role')
     .populate('assignedApprover', 'name role')
+    .populate('assignedApprovers', 'name role')
     .populate('approvedBy', 'name role')
     .populate('linkedPurchase', 'invoiceNumber status totalAmount')
     .sort({ createdAt: -1 })
@@ -48,9 +75,25 @@ const getApprovers = asyncHandler(async (req, res) => {
 });
 
 const createPurchaseRequest = asyncHandler(async (req, res) => {
-  const { items, assignedApproverId, neededDate, reason } = req.body;
+  const { items, assignedApproverId, assignedApproverIds, neededDate, reason } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: 'Please add at least one item to request.' });
+  }
+
+  // Collect up to 2 unique assigned approver IDs
+  const rawApproverIds = [];
+  if (Array.isArray(assignedApproverIds)) {
+    for (const id of assignedApproverIds) {
+      if (id && !rawApproverIds.includes(String(id))) rawApproverIds.push(String(id));
+    }
+  }
+  if (assignedApproverId && !rawApproverIds.includes(String(assignedApproverId))) {
+    rawApproverIds.unshift(String(assignedApproverId));
+  }
+  const finalApproverIds = rawApproverIds.slice(0, 2);
+
+  if (finalApproverIds.length === 0) {
+    return res.status(400).json({ message: 'Please assign at least one approver (Owner / Manager).' });
   }
 
   const enrichedItems = [];
@@ -73,11 +116,15 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
     });
   }
 
-  let approverDoc = null;
-  if (assignedApproverId) {
-    approverDoc = await User.findById(assignedApproverId).select('name role telegramChatId').lean();
+  const approverDocs = await User.find({ _id: { $in: finalApproverIds } })
+    .select('_id name role telegramChatId')
+    .lean();
+
+  if (approverDocs.length === 0) {
+    return res.status(400).json({ message: 'Selected approver account(s) not found.' });
   }
 
+  const approverNames = approverDocs.map((a) => a.name).join(' / ');
   const count = await PurchaseRequest.countDocuments();
   const requestNumber = `PR-${String(count + 1).padStart(4, '0')}`;
 
@@ -86,8 +133,9 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
     items: enrichedItems,
     requestedBy: req.user._id,
     requestedByName: req.user.name || 'Storekeeper',
-    assignedApprover: approverDoc?._id || null,
-    assignedApproverName: approverDoc?.name || 'Owner / Manager',
+    assignedApprover: approverDocs[0]._id,
+    assignedApprovers: approverDocs.map((a) => a._id),
+    assignedApproverName: approverNames,
     neededDate: neededDate ? new Date(neededDate) : new Date(),
     reason: String(reason || '').trim(),
     status: 'pending',
@@ -101,18 +149,18 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
   await Notification.create({
     type: 'purchase',
     title: `Purchase Approval Request (${requestNumber})`,
-    message: `${req.user.name || 'Storekeeper'} requested permission to purchase: ${itemSummary}`,
+    message: `${req.user.name || 'Storekeeper'} assigned ${approverNames} to approve: ${itemSummary}`,
     icon: '🛒',
     link: '/purchases',
     entityId: String(pr._id),
     voucherNo: requestNumber,
     severity: 'warning',
-    targetUserId: approverDoc?._id || null,
-    allowedRoles: approverDoc ? [] : APPROVER_ROLES,
+    targetUserId: approverDocs[0]._id,
+    targetUserIds: approverDocs.map((a) => a._id),
     createdBy: req.user._id,
   }).catch(() => {});
 
-  // Send attractive Telegram message to assigned approver + Admin/Owner/Dev
+  // Send attractive Telegram message to ALL assigned approvers + Admin/Dev copy
   try {
     const itemsBlock = enrichedItems
       .map((i) => `  • <b>${escapeHtml(i.materialName)}</b> — <code>${i.requestedQty} ${escapeHtml(i.unit)}</code>`)
@@ -123,37 +171,25 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
       `━━━━━━━━━━━━━━━━━━━━━`,
       `📋 <b>Request No:</b> <code>${escapeHtml(requestNumber)}</code>`,
       `👤 <b>Requested By:</b> ${escapeHtml(pr.requestedByName)}`,
-      `🧑‍💼 <b>Assigned To:</b> ${escapeHtml(pr.assignedApproverName)}`,
+      `🧑‍💼 <b>Assigned Approver(s):</b> ${escapeHtml(approverNames)}`,
       `📅 <b>Needed By:</b> ${escapeHtml(neededStr)}`,
       ``,
       `📦 <b>Requested Items:</b>`,
       itemsBlock,
       pr.reason ? `\n📝 <b>Reason:</b> ${escapeHtml(pr.reason)}` : '',
       `━━━━━━━━━━━━━━━━━━━━━`,
-      `⏳ <i>Status: Pending Approval</i>`,
-      `👉 Open <b>Baba Roti System → Stock &amp; Movements → Purchase Approval</b> to <b>Approve</b> or <b>Reject</b>.`,
+      `🔐 <i>Password verification required — only assigned approver(s) can approve.</i>`,
+      `👉 Open <b>Baba Roti System → Stock &amp; Movements → Purchase Approval</b> to enter your password and <b>Approve</b>.`,
     ]
       .filter((line) => line !== '')
       .join('\n');
 
     const sentChats = new Set();
-    if (approverDoc?.telegramChatId) {
-      await sendToOne(String(approverDoc.telegramChatId).trim(), tgText);
-      sentChats.add(String(approverDoc.telegramChatId).trim());
-    } else {
-      const managers = await User.find({
-        isActive: { $ne: false },
-        telegramChatId: { $exists: true, $ne: '' },
-        role: { $in: APPROVER_ROLES },
-      })
-        .select('telegramChatId')
-        .lean();
-      for (const m of managers) {
-        const cid = String(m.telegramChatId || '').trim();
-        if (cid && !sentChats.has(cid)) {
-          await sendToOne(cid, tgText);
-          sentChats.add(cid);
-        }
+    for (const appDoc of approverDocs) {
+      const cid = String(appDoc.telegramChatId || '').trim();
+      if (cid && !sentChats.has(cid)) {
+        await sendToOne(cid, tgText);
+        sentChats.add(cid);
       }
     }
     await sendTelegram(tgText, { adminAndDevOnly: true });
@@ -165,20 +201,32 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
 });
 
 const approvePurchaseRequest = asyncHandler(async (req, res) => {
+  const { password, approvalNote } = req.body;
+  if (!password) {
+    return res.status(400).json({ message: 'Please enter your account password to approve this purchase request.' });
+  }
+
   const pr = await PurchaseRequest.findById(req.params.id);
   if (!pr) return res.status(404).json({ message: 'Purchase request not found.' });
   if (pr.status !== 'pending') {
     return res.status(400).json({ message: `Request is already ${pr.status}.` });
   }
   if (!canApproveRequest(req.user, pr)) {
-    return res.status(403).json({ message: 'Only the assigned approver, owner, or manager can approve this request.' });
+    return res.status(403).json({
+      message: `Access denied. Only the assigned approver(s) (${pr.assignedApproverName || 'Assigned Person'}) can approve this request.`,
+    });
+  }
+
+  const verifiedUser = await verifyUserPassword(req.user._id, password);
+  if (!verifiedUser) {
+    return res.status(401).json({ message: 'Incorrect password. Approval not authorized.' });
   }
 
   pr.status = 'approved';
   pr.approvedBy = req.user._id;
   pr.approvedByName = req.user.name || 'Manager';
   pr.approvedAt = new Date();
-  pr.approvalNote = String(req.body.approvalNote || '').trim();
+  pr.approvalNote = String(approvalNote || '').trim();
   await pr.save();
 
   await Notification.create({
@@ -224,20 +272,32 @@ const approvePurchaseRequest = asyncHandler(async (req, res) => {
 });
 
 const rejectPurchaseRequest = asyncHandler(async (req, res) => {
+  const { password, rejectedReason } = req.body;
+  if (!password) {
+    return res.status(400).json({ message: 'Please enter your account password to reject this purchase request.' });
+  }
+
   const pr = await PurchaseRequest.findById(req.params.id);
   if (!pr) return res.status(404).json({ message: 'Purchase request not found.' });
   if (pr.status !== 'pending') {
     return res.status(400).json({ message: `Request is already ${pr.status}.` });
   }
   if (!canApproveRequest(req.user, pr)) {
-    return res.status(403).json({ message: 'Only the assigned approver, owner, or manager can reject this request.' });
+    return res.status(403).json({
+      message: `Access denied. Only the assigned approver(s) (${pr.assignedApproverName || 'Assigned Person'}) can reject this request.`,
+    });
+  }
+
+  const verifiedUser = await verifyUserPassword(req.user._id, password);
+  if (!verifiedUser) {
+    return res.status(401).json({ message: 'Incorrect password. Rejection not authorized.' });
   }
 
   pr.status = 'rejected';
   pr.rejectedBy = req.user._id;
   pr.rejectedByName = req.user.name || 'Manager';
   pr.rejectedAt = new Date();
-  pr.rejectedReason = String(req.body.rejectedReason || 'Rejected').trim();
+  pr.rejectedReason = String(rejectedReason || 'Rejected').trim();
   await pr.save();
 
   await Notification.create({

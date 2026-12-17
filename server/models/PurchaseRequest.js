@@ -23,6 +23,7 @@ const purchaseRequestSchema = new mongoose.Schema(
     requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     requestedByName: { type: String, trim: true, default: '' },
     assignedApprover: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    assignedApprovers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     assignedApproverName: { type: String, trim: true, default: '' },
     neededDate: { type: Date, default: Date.now },
     reason: { type: String, trim: true, default: '' },

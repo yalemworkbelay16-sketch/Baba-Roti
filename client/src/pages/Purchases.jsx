@@ -58,6 +58,8 @@ export default function Purchases() {
   const [prModalOpen, setPrModalOpen] = useState(false);
   const [prItems, setPrItems] = useState([{ material: '', requestedQty: 1, estimatedUnitCost: 0, note: '' }]);
   const [prApproverId, setPrApproverId] = useState('');
+  const [prApprover2Id, setPrApprover2Id] = useState('');
+  const [prAuthModal, setPrAuthModal] = useState({ open: false, pr: null, mode: 'approve', password: '', note: '', error: '', loading: false });
   const [prNeededDate, setPrNeededDate] = useState(() => toLocalDateKey(new Date()));
   const [prReason, setPrReason] = useState('');
   const [prSaving, setPrSaving] = useState(false);
@@ -237,6 +239,7 @@ export default function Purchases() {
   const openNewPurchaseRequest = () => {
     setPrItems([{ material: '', requestedQty: 1, estimatedUnitCost: 0, note: '' }]);
     setPrApproverId('');
+    setPrApprover2Id('');
     setPrNeededDate(toLocalDateKey(new Date()));
     setPrReason('');
     setPrModalOpen(true);
@@ -246,11 +249,15 @@ export default function Purchases() {
     e.preventDefault();
     const valid = prItems.filter(it => it.material && Number(it.requestedQty) > 0);
     if (valid.length === 0) return alert('Please select at least one material and quantity.');
+    const assignedApproverIds = [prApproverId, prApprover2Id].filter(Boolean);
+    if (assignedApproverIds.length === 0) {
+      return alert('Please assign at least one Approver (Owner / Manager).');
+    }
     setPrSaving(true);
     try {
       await api.post('/purchase-requests', {
         items: valid,
-        assignedApproverId: prApproverId || null,
+        assignedApproverIds,
         neededDate: prNeededDate,
         reason: prReason,
       });
@@ -263,23 +270,32 @@ export default function Purchases() {
     }
   };
 
-  const handleApprovePR = async (pr) => {
-    try {
-      await api.post(`/purchase-requests/${pr._id}/approve`, {});
-      loadRequests();
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to approve purchase request');
-    }
+  const openPrAuthModal = (pr, mode) => {
+    setPrAuthModal({ open: true, pr, mode, password: '', note: '', error: '', loading: false });
   };
 
-  const handleRejectPR = async (pr) => {
-    const reason = window.prompt(`Reason for rejecting ${pr.requestNumber}:`, '');
-    if (reason === null) return;
+  const handlePrAuthSubmit = async (e) => {
+    e.preventDefault();
+    const { pr, mode, password, note } = prAuthModal;
+    if (!pr || !password) {
+      setPrAuthModal((m) => ({ ...m, error: 'Please enter your account password.' }));
+      return;
+    }
+    setPrAuthModal((m) => ({ ...m, error: '', loading: true }));
     try {
-      await api.post(`/purchase-requests/${pr._id}/reject`, { rejectedReason: reason || 'Rejected' });
+      if (mode === 'approve') {
+        await api.post(`/purchase-requests/${pr._id}/approve`, { password, approvalNote: note });
+      } else {
+        await api.post(`/purchase-requests/${pr._id}/reject`, { password, rejectedReason: note || 'Rejected' });
+      }
+      setPrAuthModal({ open: false, pr: null, mode: 'approve', password: '', note: '', error: '', loading: false });
       loadRequests();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to reject purchase request');
+      setPrAuthModal((m) => ({
+        ...m,
+        loading: false,
+        error: err.response?.data?.message || 'Authorization failed.',
+      }));
     }
   };
 
@@ -446,7 +462,13 @@ export default function Purchases() {
   const pendingPrCount = purchaseRequests.filter(r => r.status === 'pending').length;
   const isPrApprover = (pr) => {
     if (!user) return false;
-    if (pr.assignedApprover && String(pr.assignedApprover._id || pr.assignedApprover) === String(user._id)) return true;
+    const assignedIds = [
+      ...(Array.isArray(pr.assignedApprovers) ? pr.assignedApprovers.map(a => String(a?._id || a)) : []),
+      ...(pr.assignedApprover ? [String(pr.assignedApprover?._id || pr.assignedApprover)] : []),
+    ].filter(Boolean);
+    if (assignedIds.length > 0) {
+      return assignedIds.includes(String(user._id));
+    }
     return ['admin', 'manager', 'operation_manager', 'owner', 'dev'].includes(user.role) || Boolean(can('approveGoods'));
   };
 
@@ -615,19 +637,24 @@ export default function Purchases() {
                         <>
                           <button
                             type="button"
-                            onClick={() => handleApprovePR(pr)}
+                            onClick={() => openPrAuthModal(pr, 'approve')}
                             className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
                           >
                             Approve
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRejectPR(pr)}
+                            onClick={() => openPrAuthModal(pr, 'reject')}
                             className="rounded-lg bg-red-50 hover:bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700"
                           >
                             Reject
                           </button>
                         </>
+                      )}
+                      {pr.status === 'pending' && !isPrApprover(pr) && (
+                        <span className="inline-flex items-center rounded-md bg-ink-100 px-2 py-1 text-[10px] font-semibold text-ink-500">
+                          Assigned Only
+                        </span>
                       )}
                       {pr.status === 'approved' && canEdit && (
                         <div className="inline-flex flex-wrap items-center gap-1">
@@ -1063,16 +1090,30 @@ export default function Purchases() {
       {/* ── New Purchase Request Modal ── */}
       <Modal open={prModalOpen} onClose={() => setPrModalOpen(false)} title="Request Purchase Permission (Pre-GRV)">
         <form onSubmit={handleCreatePR} className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold text-ink-700 mb-1">Assign Approver (Owner / Manager)</label>
+              <label className="block font-semibold text-ink-700 mb-1">Assigned Approver 1 *</label>
               <select
+                required
                 value={prApproverId}
                 onChange={(e) => setPrApproverId(e.target.value)}
-                className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs bg-white"
+                className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs bg-white text-slate-900"
               >
-                <option value="">Any Owner / Manager</option>
+                <option value="">Select Approver 1 *</option>
                 {approvers.map((a) => (
+                  <option key={a._id} value={a._id}>{a.name} ({a.role})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-ink-700 mb-1">Assigned Approver 2 (Optional)</label>
+              <select
+                value={prApprover2Id}
+                onChange={(e) => setPrApprover2Id(e.target.value)}
+                className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs bg-white text-slate-900"
+              >
+                <option value="">None (Optional 2nd Person)</option>
+                {approvers.filter(a => a._id !== prApproverId).map((a) => (
                   <option key={a._id} value={a._id}>{a.name} ({a.role})</option>
                 ))}
               </select>
@@ -1168,6 +1209,78 @@ export default function Purchases() {
             <Button variant="ghost" type="button" onClick={() => setPrModalOpen(false)}>Cancel</Button>
             <Button variant="brass" type="submit" disabled={prSaving}>
               {prSaving ? 'Sending...' : 'Send for Approval'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── Password Verification Modal for Assigned Approver ── */}
+      <Modal
+        open={prAuthModal.open}
+        onClose={() => !prAuthModal.loading && setPrAuthModal((m) => ({ ...m, open: false }))}
+        title={prAuthModal.mode === 'approve'
+          ? `Approve Purchase Request (${prAuthModal.pr?.requestNumber || ''})`
+          : `Reject Purchase Request (${prAuthModal.pr?.requestNumber || ''})`}
+      >
+        <form onSubmit={handlePrAuthSubmit} className="space-y-3 text-xs">
+          <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-900">
+            Assigned Approver(s): <strong>{prAuthModal.pr?.assignedApproverName || 'Owner / Manager'}</strong>.
+            Enter your personal account password to confirm.
+          </div>
+
+          {prAuthModal.error && (
+            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-700 font-semibold">
+              {prAuthModal.error}
+            </div>
+          )}
+
+          <div>
+            <label className="block font-semibold text-ink-700 mb-1">Your Password *</label>
+            <input
+              type="password"
+              required
+              autoFocus
+              value={prAuthModal.password}
+              onChange={(e) => setPrAuthModal((m) => ({ ...m, password: e.target.value }))}
+              placeholder="Enter your account password..."
+              className="w-full rounded-lg border border-ink-200 px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-ink-700 mb-1">
+              {prAuthModal.mode === 'approve' ? 'Approval Note (Optional)' : 'Rejection Reason *'}
+            </label>
+            <input
+              type="text"
+              required={prAuthModal.mode === 'reject'}
+              value={prAuthModal.note}
+              onChange={(e) => setPrAuthModal((m) => ({ ...m, note: e.target.value }))}
+              placeholder={prAuthModal.mode === 'approve' ? 'Optional note...' : 'Reason for rejection...'}
+              className="w-full rounded-lg border border-ink-200 px-3 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={prAuthModal.loading}
+              onClick={() => setPrAuthModal((m) => ({ ...m, open: false }))}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="brass"
+              type="submit"
+              disabled={prAuthModal.loading}
+              className={prAuthModal.mode === 'reject' ? '!bg-red-600 hover:!bg-red-700' : '!bg-emerald-600 hover:!bg-emerald-700'}
+            >
+              {prAuthModal.loading
+                ? 'Verifying...'
+                : prAuthModal.mode === 'approve'
+                  ? 'Confirm & Approve'
+                  : 'Confirm & Reject'}
             </Button>
           </div>
         </form>
