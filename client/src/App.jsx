@@ -91,7 +91,7 @@ function App() {
             <Route
               path="/purchases"
               element={
-                <ProtectedRoute roles={['admin', 'manager', 'operation_manager', 'finance', 'supervisor', 'dev']}>
+                <ProtectedRoute navKey="transactions">
                   <Purchases />
                 </ProtectedRoute>
               }
