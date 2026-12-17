@@ -49,6 +49,18 @@ export default function Purchases() {
   const [importResult, setImportResult] = useState(null);
   const importRef = useRef();
 
+  // Pre-GRV Purchase Requests state
+  const [viewTab, setViewTab] = useState('requests'); // 'requests' | 'grv'
+  const [purchaseRequests, setPurchaseRequests] = useState([]);
+  const [approvers, setApprovers] = useState([]);
+  const [prModalOpen, setPrModalOpen] = useState(false);
+  const [prItems, setPrItems] = useState([{ material: '', requestedQty: 1, estimatedUnitCost: 0, note: '' }]);
+  const [prApproverId, setPrApproverId] = useState('');
+  const [prNeededDate, setPrNeededDate] = useState(() => toLocalDateKey(new Date()));
+  const [prReason, setPrReason] = useState('');
+  const [prSaving, setPrSaving] = useState(false);
+  const [convertingPrId, setConvertingPrId] = useState(null);
+
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
   const [supplier, setSupplier] = useState('');
@@ -67,6 +79,11 @@ export default function Purchases() {
   const [approveLoading, setApproveLoading] = useState(false);
   const [approveError, setApproveError] = useState(null);
 
+  const loadRequests = () =>
+    api.get('/purchase-requests')
+      .then(r => setPurchaseRequests(Array.isArray(r.data) ? r.data : []))
+      .catch(() => setPurchaseRequests([]));
+
   const load = () =>
     api.get('/purchases')
       .then(r => setPurchases(Array.isArray(r.data) ? r.data : []))
@@ -74,6 +91,8 @@ export default function Purchases() {
 
   useEffect(() => {
     load();
+    loadRequests();
+    api.get('/purchase-requests/approvers').then(r => setApprovers(Array.isArray(r.data) ? r.data : [])).catch(() => setApprovers([]));
     api.get('/suppliers').then(r => setSuppliers(Array.isArray(r.data) ? r.data : [])).catch(() => setSuppliers([]));
     api.get('/materials').then(r => setMaterials(Array.isArray(r.data) ? r.data : [])).catch(() => setMaterials([]));
   }, []);
@@ -188,8 +207,84 @@ export default function Purchases() {
 
   // ── Create purchase ──
   const openCreate = () => {
+    setConvertingPrId(null);
     setSupplier(''); setInvoiceNumber(''); setFsNumber(''); setItems([{ ...emptyItem }]);
     setCreateOpen(true);
+  };
+
+  const openConvertFromPR = (pr) => {
+    setConvertingPrId(pr._id);
+    setSupplier('');
+    setInvoiceNumber(pr.requestNumber ? `GRV-${pr.requestNumber}` : '');
+    setFsNumber('');
+    setItems(
+      (pr.items || []).map(it => ({
+        material: it.material?._id || it.material || '',
+        quantity: Number(it.requestedQty) || 1,
+        unitCost: Number(it.estimatedUnitCost) || 0,
+      }))
+    );
+    setCreateOpen(true);
+    setViewTab('grv');
+  };
+
+  const openNewPurchaseRequest = () => {
+    setPrItems([{ material: '', requestedQty: 1, estimatedUnitCost: 0, note: '' }]);
+    setPrApproverId('');
+    setPrNeededDate(toLocalDateKey(new Date()));
+    setPrReason('');
+    setPrModalOpen(true);
+  };
+
+  const handleCreatePR = async (e) => {
+    e.preventDefault();
+    const valid = prItems.filter(it => it.material && Number(it.requestedQty) > 0);
+    if (valid.length === 0) return alert('Please select at least one material and quantity.');
+    setPrSaving(true);
+    try {
+      await api.post('/purchase-requests', {
+        items: valid,
+        assignedApproverId: prApproverId || null,
+        neededDate: prNeededDate,
+        reason: prReason,
+      });
+      setPrModalOpen(false);
+      loadRequests();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to submit purchase request');
+    } finally {
+      setPrSaving(false);
+    }
+  };
+
+  const handleApprovePR = async (pr) => {
+    try {
+      await api.post(`/purchase-requests/${pr._id}/approve`, {});
+      loadRequests();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to approve purchase request');
+    }
+  };
+
+  const handleRejectPR = async (pr) => {
+    const reason = window.prompt(`Reason for rejecting ${pr.requestNumber}:`, '');
+    if (reason === null) return;
+    try {
+      await api.post(`/purchase-requests/${pr._id}/reject`, { rejectedReason: reason || 'Rejected' });
+      loadRequests();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to reject purchase request');
+    }
+  };
+
+  const handleDeletePR = async (pr) => {
+    if (!window.confirm(`Delete purchase request ${pr.requestNumber}?`)) return;
+    try {
+      await api.delete(`/purchase-requests/${pr._id}`);
+      loadRequests();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete');
+    }
   };
 
   const updateItem = (i, patch) =>
@@ -200,11 +295,19 @@ export default function Purchases() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    await api.post('/purchases', {
+    const res = await api.post('/purchases', {
       supplier, invoiceNumber, fsNumber,
       items: items.filter(it => it.material),
     });
+    if (convertingPrId) {
+      await api.post(`/purchase-requests/${convertingPrId}/convert`, {
+        purchaseId: res.data?._id,
+      }).catch(() => {});
+      setConvertingPrId(null);
+      loadRequests();
+    }
     setCreateOpen(false);
+    setViewTab('grv');
     load();
   };
 
@@ -284,8 +387,178 @@ export default function Purchases() {
     },
   ];
 
+  const pendingPrCount = purchaseRequests.filter(r => r.status === 'pending').length;
+  const isPrApprover = (pr) => {
+    if (!user) return false;
+    if (pr.assignedApprover && String(pr.assignedApprover._id || pr.assignedApprover) === String(user._id)) return true;
+    return ['admin', 'manager', 'operation_manager', 'owner', 'dev'].includes(user.role) || Boolean(can('approveGoods'));
+  };
+
   return (
     <div className="space-y-4">
+      {/* ── Top Workflow Tabs: Pre-GRV Purchase Requests vs GRV Purchases ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white p-2 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setViewTab('requests')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+              viewTab === 'requests'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-ink-50 text-ink-700 hover:bg-ink-100'
+            }`}
+          >
+            <Clock size={14} />
+            <span>Purchase Requests (Pre-GRV Approval)</span>
+            {pendingPrCount > 0 && (
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                viewTab === 'requests' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'
+              }`}>
+                {pendingPrCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewTab('grv')}
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+              viewTab === 'grv'
+                ? 'bg-blue-700 text-white shadow-xs'
+                : 'bg-ink-50 text-ink-700 hover:bg-ink-100'
+            }`}
+          >
+            <ShoppingCart size={14} />
+            <span>Purchases / GRV ({purchases.length})</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewPurchaseRequest}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white shadow-xs transition"
+        >
+          <Plus size={14} /> Request Purchase Permission
+        </button>
+      </div>
+
+      {viewTab === 'requests' && (
+        <div className="rounded-xl border border-ink-200 bg-white overflow-hidden shadow-2xs">
+          <div className="border-b border-ink-100 bg-amber-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-ink-900">Purchase Approval Requests (Before GRV)</h2>
+              <p className="text-xs text-ink-600">
+                1. Storekeeper requests items (e.g. 5 kg Avocado) → 2. Owner/Manager approves → 3. Purchaser buys & clicks <strong>Record GRV</strong>.
+              </p>
+            </div>
+          </div>
+          <div className="overflow-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b">
+                <tr>
+                  <th className="px-3 py-2.5">PR No</th>
+                  <th className="px-3 py-2.5">Date</th>
+                  <th className="px-3 py-2.5">Requested By</th>
+                  <th className="px-3 py-2.5">Requested Items</th>
+                  <th className="px-3 py-2.5">Approver</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {purchaseRequests.map((pr) => (
+                  <tr key={pr._id} className="hover:bg-ink-50/40">
+                    <td className="px-3 py-2.5 font-mono font-bold text-ink-900">{pr.requestNumber}</td>
+                    <td className="px-3 py-2.5">{new Date(pr.createdAt).toLocaleDateString()}</td>
+                    <td className="px-3 py-2.5 font-medium">{pr.requestedByName || pr.requestedBy?.name || '—'}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="space-y-0.5">
+                        {(pr.items || []).map((it, idx) => (
+                          <div key={idx} className="font-medium text-ink-800">
+                            {it.materialName || it.material?.name} — <span className="font-bold text-blue-700">{it.requestedQty} {it.unit}</span>
+                          </div>
+                        ))}
+                        {pr.reason && <div className="text-[11px] text-ink-500 italic">Note: {pr.reason}</div>}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-ink-700">{pr.approvedByName || pr.assignedApproverName || 'Owner / Manager'}</td>
+                    <td className="px-3 py-2.5">
+                      {pr.status === 'pending' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          <Clock size={11} /> Pending Approval
+                        </span>
+                      )}
+                      {pr.status === 'approved' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                          <CheckCircle2 size={11} /> Approved — Ready to Buy
+                        </span>
+                      )}
+                      {pr.status === 'rejected' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-800" title={pr.rejectedReason}>
+                          <X size={11} /> Rejected
+                        </span>
+                      )}
+                      {pr.status === 'converted' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                          <Check size={11} /> GRV Recorded
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                      {pr.status === 'pending' && isPrApprover(pr) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleApprovePR(pr)}
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectPR(pr)}
+                            className="rounded-lg bg-red-50 hover:bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {pr.status === 'approved' && canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => openConvertFromPR(pr)}
+                          className="rounded-lg bg-blue-600 hover:bg-blue-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                        >
+                          Record GRV
+                        </button>
+                      )}
+                      {pr.status !== 'converted' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePR(pr)}
+                          className="rounded-md p-1 text-red-500 hover:bg-red-50"
+                          title="Delete request"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {purchaseRequests.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-8 text-center text-ink-400">
+                      No purchase approval requests yet. Click <strong>Request Purchase Permission</strong> to create one.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {viewTab === 'grv' && (
+      <>
       {/* ── Toolbar with Search + Date View ── */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -658,6 +931,121 @@ export default function Purchases() {
         mode="purchase"
         trail={approvePurchase?.trail ?? []}
       />
+      </>
+      )}
+
+      {/* ── New Purchase Request Modal ── */}
+      <Modal open={prModalOpen} onClose={() => setPrModalOpen(false)} title="Request Purchase Permission (Pre-GRV)">
+        <form onSubmit={handleCreatePR} className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-ink-700 mb-1">Assign Approver (Owner / Manager)</label>
+              <select
+                value={prApproverId}
+                onChange={(e) => setPrApproverId(e.target.value)}
+                className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs bg-white"
+              >
+                <option value="">Any Owner / Manager</option>
+                {approvers.map((a) => (
+                  <option key={a._id} value={a._id}>{a.name} ({a.role})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-ink-700 mb-1">Needed By Date</label>
+              <input
+                type="date"
+                value={prNeededDate}
+                onChange={(e) => setPrNeededDate(e.target.value)}
+                className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="font-semibold text-ink-700">Items Needed to Purchase *</label>
+              <button
+                type="button"
+                onClick={() => setPrItems((prev) => [...prev, { material: '', requestedQty: 1, estimatedUnitCost: 0, note: '' }])}
+                className="text-xs font-semibold text-blue-600 hover:underline"
+              >
+                + Add Item
+              </button>
+            </div>
+            {prItems.map((it, idx) => {
+              const mat = materials.find((m) => m._id === it.material);
+              return (
+                <div key={idx} className="grid grid-cols-12 gap-2 items-center rounded-lg border border-ink-200 p-2">
+                  <div className="col-span-6">
+                    <SearchableSelect
+                      options={materials.map((m) => ({ value: m._id, label: `${m.name} (${m.unit})` }))}
+                      value={it.material}
+                      onChange={(val) => {
+                        const found = materials.find((m) => m._id === val);
+                        setPrItems((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, material: val, estimatedUnitCost: found?.unitCost || 0 } : row
+                          )
+                        );
+                      }}
+                      placeholder="Select item (e.g. Avocado)..."
+                    />
+                  </div>
+                  <div className="col-span-3">
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={it.requestedQty}
+                      onChange={(e) =>
+                        setPrItems((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, requestedQty: e.target.value } : row))
+                        )
+                      }
+                      placeholder="Qty"
+                      className="w-full rounded border border-ink-200 px-2 py-1.5 text-xs"
+                      required
+                    />
+                  </div>
+                  <div className="col-span-2 text-[11px] font-semibold text-ink-500">
+                    {mat?.unit || 'unit'}
+                  </div>
+                  <div className="col-span-1 text-right">
+                    {prItems.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setPrItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div>
+            <label className="block font-semibold text-ink-700 mb-1">Reason / Notes</label>
+            <input
+              type="text"
+              value={prReason}
+              onChange={(e) => setPrReason(e.target.value)}
+              placeholder="e.g. Low kitchen stock for weekend service"
+              className="w-full rounded-lg border border-ink-200 px-2.5 py-2 text-xs"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" type="button" onClick={() => setPrModalOpen(false)}>Cancel</Button>
+            <Button variant="brass" type="submit" disabled={prSaving}>
+              {prSaving ? 'Sending...' : 'Send for Approval'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

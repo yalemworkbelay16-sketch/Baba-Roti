@@ -183,6 +183,7 @@ app.use('/api/captain-orders', require('./routes/captainOrderRoutes'));
 app.use('/api/printers', require('./routes/printerRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/finance', require('./routes/financeRoutes'));
+app.use('/api/purchase-requests', require('./routes/purchaseRequestRoutes'));
 
 // Serve Frontend in production (for Render, Docker, Aletcloud, etc.)
 const distPath = path.resolve(__dirname, '../client/dist');
