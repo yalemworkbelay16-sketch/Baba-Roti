@@ -195,13 +195,20 @@ const approvePurchaseRequest = asyncHandler(async (req, res) => {
   }).catch(() => {});
 
   try {
+    const itemsBlock = (pr.items || [])
+      .map((i) => `  • <b>${escapeHtml(i.materialName)}</b> — <code>${i.requestedQty} ${escapeHtml(i.unit)}</code>`)
+      .join('\n');
     const tgText = [
-      `❌ <b>${escapeHtml(HOTEL.toUpperCase())} — PURCHASE REJECTED</b>`,
+      `✅ <b>${escapeHtml(HOTEL.toUpperCase())} — PURCHASE APPROVED</b>`,
       `━━━━━━━━━━━━━━━━━━━━━`,
       `📋 <b>Request No:</b> <code>${escapeHtml(pr.requestNumber)}</code>`,
       `👤 <b>Requested By:</b> ${escapeHtml(pr.requestedByName)}`,
-      `✖️ <b>Rejected By:</b> ${escapeHtml(pr.rejectedByName)}`,
-      `📝 <b>Reason:</b> ${escapeHtml(pr.rejectedReason)}`,
+      `✔️ <b>Approved By:</b> ${escapeHtml(pr.approvedByName)}`,
+      ``,
+      `📦 <b>Approved Items:</b>`,
+      itemsBlock,
+      `━━━━━━━━━━━━━━━━━━━━━`,
+      `🚀 <i>Ready to buy! After purchasing, record via Cash GRV, Credit GRV, or Fresh Bazaar Receiving.</i>`,
     ].join('\n');
 
     const reqUser = await User.findById(pr.requestedBy).select('telegramChatId').lean();
@@ -210,7 +217,7 @@ const approvePurchaseRequest = asyncHandler(async (req, res) => {
     }
     await sendTelegram(tgText, { adminAndDevOnly: true });
   } catch (tgErr) {
-    console.warn('[Telegram] Purchase reject notify error:', tgErr.message);
+    console.warn('[Telegram] Purchase approve notify error:', tgErr.message);
   }
 
   res.json(pr);
