@@ -62,6 +62,10 @@ export default function Purchases() {
   const [prReason, setPrReason] = useState('');
   const [prSaving, setPrSaving] = useState(false);
   const [convertingPrId, setConvertingPrId] = useState(null);
+  const [prSearch, setPrSearch] = useState('');
+  const [prStatusFilter, setPrStatusFilter] = useState('all');
+  const [prStartDate, setPrStartDate] = useState('');
+  const [prEndDate, setPrEndDate] = useState('');
 
   // Create modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -304,7 +308,7 @@ export default function Purchases() {
     if (convertingPrId) {
       await api.post(`/purchase-requests/${convertingPrId}/convert`, {
         purchaseId: res.data?._id,
-      }).catch(() => {});
+      }).catch(() => { });
       setConvertingPrId(null);
       loadRequests();
     }
@@ -389,6 +393,56 @@ export default function Purchases() {
     },
   ];
 
+  const filteredRequests = useMemo(() => {
+    return purchaseRequests.filter((pr) => {
+      if (prStatusFilter !== 'all' && pr.status !== prStatusFilter) return false;
+      const dKey = toLocalDateKey(pr.createdAt);
+      if (prStartDate && dKey && dKey < prStartDate) return false;
+      if (prEndDate && dKey && dKey > prEndDate) return false;
+      if (prSearch.trim()) {
+        const q = prSearch.trim().toLowerCase();
+        const hit =
+          (pr.requestNumber || '').toLowerCase().includes(q) ||
+          (pr.requestedByName || pr.requestedBy?.name || '').toLowerCase().includes(q) ||
+          (pr.approvedByName || pr.assignedApproverName || '').toLowerCase().includes(q) ||
+          (pr.reason || '').toLowerCase().includes(q) ||
+          (pr.items || []).some((it) => (it.materialName || it.material?.name || '').toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [purchaseRequests, prStatusFilter, prStartDate, prEndDate, prSearch]);
+
+  const prExportData = useMemo(() => {
+    const statusLabel = {
+      pending: 'Pending Approval',
+      approved: 'Approved — Ready to Buy',
+      rejected: 'Rejected',
+      converted: 'GRV Recorded',
+    };
+    return filteredRequests.map((pr) => ({
+      'PR No': pr.requestNumber,
+      'Date': new Date(pr.createdAt).toLocaleDateString(),
+      'Needed By': pr.neededDate ? new Date(pr.neededDate).toLocaleDateString() : '—',
+      'Requested By': pr.requestedByName || pr.requestedBy?.name || '—',
+      'Requested Items': (pr.items || [])
+        .map((it) => `${it.materialName || it.material?.name || ''} × ${it.requestedQty} ${it.unit || ''}`.trim())
+        .join(', '),
+      'Approver': pr.approvedByName || pr.assignedApproverName || 'Owner / Manager',
+      'Reason': pr.reason || '—',
+      'Status': statusLabel[pr.status] || pr.status,
+    }));
+  }, [filteredRequests]);
+
+  const prPdfColumns = [
+    { header: 'PR No', accessor: 'PR No' },
+    { header: 'Date', accessor: 'Date' },
+    { header: 'Requested By', accessor: 'Requested By' },
+    { header: 'Requested Items', accessor: 'Requested Items' },
+    { header: 'Approver', accessor: 'Approver' },
+    { header: 'Status', accessor: 'Status', align: 'center' },
+  ];
+
   const pendingPrCount = purchaseRequests.filter(r => r.status === 'pending').length;
   const isPrApprover = (pr) => {
     if (!user) return false;
@@ -415,13 +469,83 @@ export default function Purchases() {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={openNewPurchaseRequest}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white shadow-xs transition"
-        >
-          <Plus size={14} /> Request Purchase Permission
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportDropdown
+            data={prExportData}
+            fileName={`purchase_approval_report_${prStartDate || 'all'}_to_${prEndDate || 'now'}`}
+            sheetName="Purchase Approvals"
+            pdfTitle={
+              prStartDate || prEndDate
+                ? `Purchase Approval Report (${prStartDate || '...'} to ${prEndDate || '...'})`
+                : 'Purchase Approval Report'
+            }
+            pdfColumns={prPdfColumns}
+            pdfSummary={[
+              { label: 'Total Requests', value: filteredRequests.length },
+              { label: 'Pending', value: filteredRequests.filter(r => r.status === 'pending').length },
+              { label: 'Approved / GRV Recorded', value: filteredRequests.filter(r => r.status === 'approved' || r.status === 'converted').length },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={openNewPurchaseRequest}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white shadow-xs transition"
+          >
+            <Plus size={14} /> Request Purchase Permission
+          </button>
+        </div>
+      </div>
+
+      {/* ── Filter & Date Range Bar for Purchase Approval Report ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white p-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative w-full sm:w-60">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+            <input
+              type="text"
+              value={prSearch}
+              onChange={(e) => setPrSearch(e.target.value)}
+              placeholder="Search PR No, item, requester, approver..."
+              className="w-full rounded-lg border border-ink-200 py-1.5 pl-8 pr-3 text-xs outline-none focus:border-amber-500"
+            />
+          </div>
+          <select
+            value={prStatusFilter}
+            onChange={(e) => setPrStatusFilter(e.target.value)}
+            className="rounded-lg border border-ink-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-700"
+          >
+            <option value="all">All Status ({purchaseRequests.length})</option>
+            <option value="pending">Pending ({purchaseRequests.filter(r => r.status === 'pending').length})</option>
+            <option value="approved">Approved ({purchaseRequests.filter(r => r.status === 'approved').length})</option>
+            <option value="converted">GRV Recorded ({purchaseRequests.filter(r => r.status === 'converted').length})</option>
+            <option value="rejected">Rejected ({purchaseRequests.filter(r => r.status === 'rejected').length})</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="font-semibold text-ink-500">From:</span>
+          <input
+            type="date"
+            value={prStartDate}
+            onChange={(e) => setPrStartDate(e.target.value)}
+            className="rounded-lg border border-ink-200 px-2 py-1 text-xs"
+          />
+          <span className="font-semibold text-ink-500">To:</span>
+          <input
+            type="date"
+            value={prEndDate}
+            onChange={(e) => setPrEndDate(e.target.value)}
+            className="rounded-lg border border-ink-200 px-2 py-1 text-xs"
+          />
+          {(prSearch || prStatusFilter !== 'all' || prStartDate || prEndDate) && (
+            <button
+              type="button"
+              onClick={() => { setPrSearch(''); setPrStatusFilter('all'); setPrStartDate(''); setPrEndDate(''); }}
+              className="text-xs font-semibold text-red-600 hover:underline px-1.5"
+            >
+              Reset
+            </button>
+          )}
+        </div>
       </div>
 
       {true && (
@@ -448,7 +572,7 @@ export default function Purchases() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {purchaseRequests.map((pr) => (
+                {filteredRequests.map((pr) => (
                   <tr key={pr._id} className="hover:bg-ink-50/40">
                     <td className="px-3 py-2.5 font-mono font-bold text-ink-900">{pr.requestNumber}</td>
                     <td className="px-3 py-2.5">{new Date(pr.createdAt).toLocaleDateString()}</td>
@@ -546,7 +670,7 @@ export default function Purchases() {
                     </td>
                   </tr>
                 ))}
-                {purchaseRequests.length === 0 && (
+                {filteredRequests.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-ink-400">
                       No purchase approval requests yet. Click <strong>Request Purchase Permission</strong> to create one.
@@ -560,380 +684,380 @@ export default function Purchases() {
       )}
 
       {false && (
-      <>
-      {/* ── Toolbar with Search + Date View ── */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative w-full sm:w-64">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search invoice, supplier, item…"
-              className="w-full rounded-lg border border-ink-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500 shadow-2xs"
-            />
-          </div>
+        <>
+          {/* ── Toolbar with Search + Date View ── */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative w-full sm:w-64">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-300" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search invoice, supplier, item…"
+                  className="w-full rounded-lg border border-ink-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500 shadow-2xs"
+                />
+              </div>
 
-          {/* Date View Selector */}
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-ink-200 bg-white px-2 py-1 shadow-2xs">
-            <Calendar size={13} className="text-blue-600 mr-0.5 shrink-0" />
-            {[
-              { id: 'all', label: 'All Dates' },
-              { id: 'today', label: 'Today' },
-              { id: 'week', label: '7 Days' },
-              { id: 'month', label: 'This Month' },
-            ].map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => setDatePreset(d.id)}
-                className={`rounded-lg px-2 py-1 text-xs font-semibold transition cursor-pointer ${datePreset === d.id
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-ink-600 hover:bg-ink-50'
-                  }`}
-              >
-                {d.label}
-              </button>
-            ))}
-            <input
-              type="date"
-              value={datePreset === 'custom' ? customDate : ''}
-              onChange={(e) => {
-                if (!e.target.value) setDatePreset('all');
-                else { setCustomDate(e.target.value); setDatePreset('custom'); }
-              }}
-              className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
-              title="Filter purchases by exact date"
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ExportDropdown
-            data={exportData}
-            fileName="purchases_export"
-            sheetName="Purchases"
-            pdfTitle="Purchase Orders Report"
-            pdfColumns={pdfColumns}
-            pdfSummary={[
-              { label: 'Total Purchases', value: filteredPurchases.length },
-              { label: 'Total Value (ETB)', value: filteredPurchases.reduce((s, p) => s + (p.totalAmount || 0), 0).toFixed(2) },
-            ]}
-            showImport={true}
-            onImport={() => importRef.current?.click()}
-            importLabel="Import Excel"
-          />
-          <input ref={importRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImport} />
-          {canEdit && (
-            <Button
-              style={{ background: 'linear-gradient(135deg,#1a56db,#0d2d80)', color: 'white' }}
-              onClick={openCreate}
-            >
-              <Plus size={16} /> Record purchase
-            </Button>
-          )}
-        </div>
-      </div>
-      {importResult && (
-        <div className="flex items-start justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-          <p className="font-medium">{importResult.message}</p>
-          <button onClick={() => setImportResult(null)} className="ml-4 text-blue-500 hover:text-blue-700">
-            <X size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* ── Quick Purchase Status & Supplier Filter Badges ── */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-blue-200/80 bg-white p-2.5 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* All */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('all')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'all'
-              ? 'bg-blue-900 text-white shadow-xs'
-              : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-          >
-            <span>All</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-              }`}>
-              {statusCounts.all}
-            </span>
-          </button>
-
-          {/* Draft */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('draft')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'draft'
-              ? 'bg-amber-500 text-white shadow-xs ring-2 ring-amber-400/40'
-              : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
-              }`}
-          >
-            <Clock size={12} className={statusFilter === 'draft' ? 'text-white' : 'text-amber-600'} />
-            <span>Draft</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'draft' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'
-              }`}>
-              {statusCounts.draft}
-            </span>
-          </button>
-
-          {/* Checked */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('checked')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'checked'
-              ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-400/40'
-              : 'bg-blue-50 text-blue-800 border border-blue-200/80 hover:bg-blue-100'
-              }`}
-          >
-            <Check size={12} className={statusFilter === 'checked' ? 'text-white' : 'text-blue-600'} />
-            <span>Checked</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'checked' ? 'bg-white/25 text-white' : 'bg-blue-200 text-blue-900'
-              }`}>
-              {statusCounts.checked}
-            </span>
-          </button>
-
-          {/* Approved */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('approved')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'approved'
-              ? 'bg-violet-600 text-white shadow-xs ring-2 ring-violet-400/40'
-              : 'bg-violet-50 text-violet-800 border border-violet-200/80 hover:bg-violet-100'
-              }`}
-          >
-            <CheckCircle2 size={12} className={statusFilter === 'approved' ? 'text-white' : 'text-violet-600'} />
-            <span>Approved</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'approved' ? 'bg-white/25 text-white' : 'bg-violet-200 text-violet-900'
-              }`}>
-              {statusCounts.approved}
-            </span>
-          </button>
-
-          {/* Received */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('received')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'received'
-              ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-400/40'
-              : 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100'
-              }`}
-          >
-            <CheckCircle2 size={12} className={statusFilter === 'received' ? 'text-white' : 'text-emerald-600'} />
-            <span>Received</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'received' ? 'bg-white/25 text-white' : 'bg-emerald-200 text-emerald-900'
-              }`}>
-              {statusCounts.received}
-            </span>
-          </button>
-
-          {/* Cancelled */}
-          <button
-            type="button"
-            onClick={() => setStatusFilter('cancelled')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'cancelled'
-              ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-400/40'
-              : 'bg-rose-50 text-rose-800 border border-rose-200/80 hover:bg-rose-100'
-              }`}
-          >
-            <AlertCircle size={12} className={statusFilter === 'cancelled' ? 'text-white' : 'text-rose-600'} />
-            <span>Cancelled</span>
-            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'cancelled' ? 'bg-white/25 text-white' : 'bg-rose-200 text-rose-900'
-              }`}>
-              {statusCounts.cancelled}
-            </span>
-          </button>
-        </div>
-
-        {/* Supplier Quick Filter Dropdown */}
-        {suppliers.length > 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-ink-600 self-end sm:self-auto">
-            <span className="font-medium text-ink-400">Supplier:</span>
-            <select
-              value={supplierFilter}
-              onChange={(e) => setSupplierFilter(e.target.value)}
-              className="rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-xs font-medium text-ink-700 outline-none focus:border-blue-500 shadow-2xs"
-            >
-              <option value="all">All Suppliers ({suppliers.length})</option>
-              {suppliers.map((s) => (
-                <option key={s._id} value={s._id}>{s.name}</option>
-              ))}
-            </select>
-            {(statusFilter !== 'all' || supplierFilter !== 'all' || datePreset !== 'all' || search) && (
-              <button
-                type="button"
-                onClick={() => { setStatusFilter('all'); setSupplierFilter('all'); setDatePreset('all'); setSearch(''); }}
-                className="text-xs text-ink-400 hover:text-ink-700 underline pl-1"
-                title="Reset filters"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <DataTable
-        columns={columns}
-        data={filteredPurchases}
-        emptyMessage={
-          statusFilter !== 'all'
-            ? `No ${statusFilter} purchases found.`
-            : supplierFilter !== 'all'
-              ? 'No purchases found for selected supplier.'
-              : search
-                ? `No purchases matching "${search}".`
-                : 'No purchases recorded yet.'
-        }
-        title="Purchase Orders"
-        icon={<ShoppingCart size={15} />}
-      />
-
-      {/* ── Create Modal ── */}
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Record a purchase" width="max-w-2xl">
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-ink-600">Supplier *</label>
-              <SearchableSelect
-                required
-                options={suppliers}
-                value={supplier}
-                onChange={val => setSupplier(val)}
-                placeholder="Search supplier..."
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-ink-600">Invoice number</label>
-              <input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)}
-                className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-ink-600">FS Number</label>
-              <input value={fsNumber} onChange={e => setFsNumber(e.target.value)} placeholder="e.g. FS-000123"
-                className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-sm font-semibold text-ink-700">Items purchased</label>
-              <button type="button" onClick={() => setItems([...items, { ...emptyItem }])}
-                className="text-xs font-semibold text-blue-600 hover:underline">+ Add line</button>
-            </div>
-            <div className="space-y-2">
-              {items.map((it, i) => (
-                <div key={i} className="grid grid-cols-12 gap-2">
-                  <SearchableSelect
-                    required
-                    options={materials}
-                    value={it.material}
-                    onChange={val => updateItem(i, { material: val })}
-                    placeholder="Search material…"
-                    className="col-span-5"
-                  />
-                  <input type="number" step="any" min="0" placeholder="Qty" value={it.quantity}
-                    onChange={e => updateItem(i, { quantity: e.target.value })}
-                    className="col-span-3 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
-                  <input type="number" step="any" min="0" placeholder="Unit cost" value={it.unitCost}
-                    onChange={e => updateItem(i, { unitCost: e.target.value })}
-                    className="col-span-3 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
-                  <button type="button" onClick={() => setItems(items.filter((_, idx) => idx !== i))}
-                    className="col-span-1 flex items-center justify-center text-ink-300 hover:text-red-500">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg bg-ink-50 px-4 py-3">
-            <span className="text-sm font-medium text-ink-600">Total amount</span>
-            <span className="tabular text-lg font-bold text-ink-900">ETB {total.toFixed(2)}</span>
-          </div>
-
-          <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
-            Purchase will be saved as <strong>Draft</strong>. A checker must verify before stock is affected.
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="submit" style={{ background: 'linear-gradient(135deg,#1a56db,#0d2d80)', color: 'white' }}>
-              Save as Draft
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* ── Detail / Trail Modal ── */}
-      <Modal
-        open={detailOpen}
-        onClose={() => setDetailOpen(false)}
-        title={`Purchase — ${detailPurchase?.invoiceNumber || detailPurchase?._id?.slice(-6)}`}
-        width="max-w-lg"
-      >
-        {detailPurchase && (
-          <div className="space-y-4">
-            {/* Summary */}
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-xs text-ink-400">Supplier</p><p className="font-medium">{detailPurchase.supplier?.name}</p></div>
-              <div><p className="text-xs text-ink-400">Status</p><WorkflowBadge status={detailPurchase.status} /></div>
-              <div><p className="text-xs text-ink-400">Date</p><p className="font-medium">{new Date(detailPurchase.purchaseDate).toLocaleDateString()}</p></div>
-              <div><p className="text-xs text-ink-400">Total</p><p className="font-semibold">ETB {detailPurchase.totalAmount?.toFixed(2)}</p></div>
-            </div>
-
-            {/* Sign-offs */}
-            <div className="rounded-lg bg-ink-50 p-3 text-xs space-y-1">
-              {[
-                { label: 'Recorded by', who: detailPurchase.recordedBy, at: detailPurchase.createdAt },
-                { label: 'Checked by', who: detailPurchase.checkedBy, at: detailPurchase.checkedAt },
-                { label: 'Approved by', who: detailPurchase.approvedBy, at: detailPurchase.approvedAt },
-                { label: 'Received by', who: detailPurchase.receivedBy, at: detailPurchase.receivedAt },
-              ].filter(e => e.who).map((e, i) => (
-                <div key={i} className="flex justify-between">
-                  <span className="text-ink-500">{e.label}</span>
-                  <span className="font-medium text-ink-700">
-                    {e.who?.name ?? '—'} {e.at ? `· ${new Date(e.at).toLocaleDateString()}` : ''}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Audit trail */}
-            <TrailTimeline trail={detailPurchase.trail ?? []} />
-
-            {/* Next actions from detail view too */}
-            {actionsFor(detailPurchase).length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-1 border-t border-ink-100">
-                {actionsFor(detailPurchase).map(a => (
-                  <button key={a.action}
-                    onClick={() => { setDetailOpen(false); openApprove(detailPurchase, a.action); }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${ACTION_COLORS[a.action]}`}>
-                    {a.label}
+              {/* Date View Selector */}
+              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-ink-200 bg-white px-2 py-1 shadow-2xs">
+                <Calendar size={13} className="text-blue-600 mr-0.5 shrink-0" />
+                {[
+                  { id: 'all', label: 'All Dates' },
+                  { id: 'today', label: 'Today' },
+                  { id: 'week', label: '7 Days' },
+                  { id: 'month', label: 'This Month' },
+                ].map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setDatePreset(d.id)}
+                    className={`rounded-lg px-2 py-1 text-xs font-semibold transition cursor-pointer ${datePreset === d.id
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-ink-600 hover:bg-ink-50'
+                      }`}
+                  >
+                    {d.label}
                   </button>
                 ))}
+                <input
+                  type="date"
+                  value={datePreset === 'custom' ? customDate : ''}
+                  onChange={(e) => {
+                    if (!e.target.value) setDatePreset('all');
+                    else { setCustomDate(e.target.value); setDatePreset('custom'); }
+                  }}
+                  className="rounded-lg border border-ink-200 bg-ink-50/60 px-2 py-1 text-xs font-semibold text-ink-800 outline-none focus:border-blue-500 cursor-pointer"
+                  title="Filter purchases by exact date"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ExportDropdown
+                data={exportData}
+                fileName="purchases_export"
+                sheetName="Purchases"
+                pdfTitle="Purchase Orders Report"
+                pdfColumns={pdfColumns}
+                pdfSummary={[
+                  { label: 'Total Purchases', value: filteredPurchases.length },
+                  { label: 'Total Value (ETB)', value: filteredPurchases.reduce((s, p) => s + (p.totalAmount || 0), 0).toFixed(2) },
+                ]}
+                showImport={true}
+                onImport={() => importRef.current?.click()}
+                importLabel="Import Excel"
+              />
+              <input ref={importRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={handleImport} />
+              {canEdit && (
+                <Button
+                  style={{ background: 'linear-gradient(135deg,#1a56db,#0d2d80)', color: 'white' }}
+                  onClick={openCreate}
+                >
+                  <Plus size={16} /> Record purchase
+                </Button>
+              )}
+            </div>
+          </div>
+          {importResult && (
+            <div className="flex items-start justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+              <p className="font-medium">{importResult.message}</p>
+              <button onClick={() => setImportResult(null)} className="ml-4 text-blue-500 hover:text-blue-700">
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
+          {/* ── Quick Purchase Status & Supplier Filter Badges ── */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-blue-200/80 bg-white p-2.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {/* All */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'all'
+                  ? 'bg-blue-900 text-white shadow-xs'
+                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+              >
+                <span>All</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                  {statusCounts.all}
+                </span>
+              </button>
+
+              {/* Draft */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('draft')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'draft'
+                  ? 'bg-amber-500 text-white shadow-xs ring-2 ring-amber-400/40'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+                  }`}
+              >
+                <Clock size={12} className={statusFilter === 'draft' ? 'text-white' : 'text-amber-600'} />
+                <span>Draft</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'draft' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'
+                  }`}>
+                  {statusCounts.draft}
+                </span>
+              </button>
+
+              {/* Checked */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('checked')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'checked'
+                  ? 'bg-blue-600 text-white shadow-xs ring-2 ring-blue-400/40'
+                  : 'bg-blue-50 text-blue-800 border border-blue-200/80 hover:bg-blue-100'
+                  }`}
+              >
+                <Check size={12} className={statusFilter === 'checked' ? 'text-white' : 'text-blue-600'} />
+                <span>Checked</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'checked' ? 'bg-white/25 text-white' : 'bg-blue-200 text-blue-900'
+                  }`}>
+                  {statusCounts.checked}
+                </span>
+              </button>
+
+              {/* Approved */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('approved')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'approved'
+                  ? 'bg-violet-600 text-white shadow-xs ring-2 ring-violet-400/40'
+                  : 'bg-violet-50 text-violet-800 border border-violet-200/80 hover:bg-violet-100'
+                  }`}
+              >
+                <CheckCircle2 size={12} className={statusFilter === 'approved' ? 'text-white' : 'text-violet-600'} />
+                <span>Approved</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'approved' ? 'bg-white/25 text-white' : 'bg-violet-200 text-violet-900'
+                  }`}>
+                  {statusCounts.approved}
+                </span>
+              </button>
+
+              {/* Received */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('received')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'received'
+                  ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-400/40'
+                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100'
+                  }`}
+              >
+                <CheckCircle2 size={12} className={statusFilter === 'received' ? 'text-white' : 'text-emerald-600'} />
+                <span>Received</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'received' ? 'bg-white/25 text-white' : 'bg-emerald-200 text-emerald-900'
+                  }`}>
+                  {statusCounts.received}
+                </span>
+              </button>
+
+              {/* Cancelled */}
+              <button
+                type="button"
+                onClick={() => setStatusFilter('cancelled')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${statusFilter === 'cancelled'
+                  ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-400/40'
+                  : 'bg-rose-50 text-rose-800 border border-rose-200/80 hover:bg-rose-100'
+                  }`}
+              >
+                <AlertCircle size={12} className={statusFilter === 'cancelled' ? 'text-white' : 'text-rose-600'} />
+                <span>Cancelled</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${statusFilter === 'cancelled' ? 'bg-white/25 text-white' : 'bg-rose-200 text-rose-900'
+                  }`}>
+                  {statusCounts.cancelled}
+                </span>
+              </button>
+            </div>
+
+            {/* Supplier Quick Filter Dropdown */}
+            {suppliers.length > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-ink-600 self-end sm:self-auto">
+                <span className="font-medium text-ink-400">Supplier:</span>
+                <select
+                  value={supplierFilter}
+                  onChange={(e) => setSupplierFilter(e.target.value)}
+                  className="rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-xs font-medium text-ink-700 outline-none focus:border-blue-500 shadow-2xs"
+                >
+                  <option value="all">All Suppliers ({suppliers.length})</option>
+                  {suppliers.map((s) => (
+                    <option key={s._id} value={s._id}>{s.name}</option>
+                  ))}
+                </select>
+                {(statusFilter !== 'all' || supplierFilter !== 'all' || datePreset !== 'all' || search) && (
+                  <button
+                    type="button"
+                    onClick={() => { setStatusFilter('all'); setSupplierFilter('all'); setDatePreset('all'); setSearch(''); }}
+                    className="text-xs text-ink-400 hover:text-ink-700 underline pl-1"
+                    title="Reset filters"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
             )}
           </div>
-        )}
-      </Modal>
 
-      {/* ── Approve Modal ── */}
-      <ApproveModal
-        open={approveOpen}
-        onClose={() => setApproveOpen(false)}
-        onConfirm={handleAdvance}
-        action={approveAction}
-        entityLabel={approvePurchase?.invoiceNumber || `Purchase #${approvePurchase?._id?.slice(-6)}`}
-        loading={approveLoading}
-        error={approveError}
-        currentStatus={approvePurchase?.status}
-        mode="purchase"
-        trail={approvePurchase?.trail ?? []}
-      />
-      </>
+          <DataTable
+            columns={columns}
+            data={filteredPurchases}
+            emptyMessage={
+              statusFilter !== 'all'
+                ? `No ${statusFilter} purchases found.`
+                : supplierFilter !== 'all'
+                  ? 'No purchases found for selected supplier.'
+                  : search
+                    ? `No purchases matching "${search}".`
+                    : 'No purchases recorded yet.'
+            }
+            title="Purchase Orders"
+            icon={<ShoppingCart size={15} />}
+          />
+
+          {/* ── Create Modal ── */}
+          <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Record a purchase" width="max-w-2xl">
+            <form onSubmit={handleCreate} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-ink-600">Supplier *</label>
+                  <SearchableSelect
+                    required
+                    options={suppliers}
+                    value={supplier}
+                    onChange={val => setSupplier(val)}
+                    placeholder="Search supplier..."
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-ink-600">Invoice number</label>
+                  <input value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)}
+                    className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-ink-600">FS Number</label>
+                  <input value={fsNumber} onChange={e => setFsNumber(e.target.value)} placeholder="e.g. FS-000123"
+                    className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm outline-none focus:border-blue-500" />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="text-sm font-semibold text-ink-700">Items purchased</label>
+                  <button type="button" onClick={() => setItems([...items, { ...emptyItem }])}
+                    className="text-xs font-semibold text-blue-600 hover:underline">+ Add line</button>
+                </div>
+                <div className="space-y-2">
+                  {items.map((it, i) => (
+                    <div key={i} className="grid grid-cols-12 gap-2">
+                      <SearchableSelect
+                        required
+                        options={materials}
+                        value={it.material}
+                        onChange={val => updateItem(i, { material: val })}
+                        placeholder="Search material…"
+                        className="col-span-5"
+                      />
+                      <input type="number" step="any" min="0" placeholder="Qty" value={it.quantity}
+                        onChange={e => updateItem(i, { quantity: e.target.value })}
+                        className="col-span-3 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
+                      <input type="number" step="any" min="0" placeholder="Unit cost" value={it.unitCost}
+                        onChange={e => updateItem(i, { unitCost: e.target.value })}
+                        className="col-span-3 rounded-lg border border-ink-200 px-2 py-2 text-sm outline-none focus:border-blue-500" />
+                      <button type="button" onClick={() => setItems(items.filter((_, idx) => idx !== i))}
+                        className="col-span-1 flex items-center justify-center text-ink-300 hover:text-red-500">
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg bg-ink-50 px-4 py-3">
+                <span className="text-sm font-medium text-ink-600">Total amount</span>
+                <span className="tabular text-lg font-bold text-ink-900">ETB {total.toFixed(2)}</span>
+              </div>
+
+              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
+                Purchase will be saved as <strong>Draft</strong>. A checker must verify before stock is affected.
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                <Button type="submit" style={{ background: 'linear-gradient(135deg,#1a56db,#0d2d80)', color: 'white' }}>
+                  Save as Draft
+                </Button>
+              </div>
+            </form>
+          </Modal>
+
+          {/* ── Detail / Trail Modal ── */}
+          <Modal
+            open={detailOpen}
+            onClose={() => setDetailOpen(false)}
+            title={`Purchase — ${detailPurchase?.invoiceNumber || detailPurchase?._id?.slice(-6)}`}
+            width="max-w-lg"
+          >
+            {detailPurchase && (
+              <div className="space-y-4">
+                {/* Summary */}
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><p className="text-xs text-ink-400">Supplier</p><p className="font-medium">{detailPurchase.supplier?.name}</p></div>
+                  <div><p className="text-xs text-ink-400">Status</p><WorkflowBadge status={detailPurchase.status} /></div>
+                  <div><p className="text-xs text-ink-400">Date</p><p className="font-medium">{new Date(detailPurchase.purchaseDate).toLocaleDateString()}</p></div>
+                  <div><p className="text-xs text-ink-400">Total</p><p className="font-semibold">ETB {detailPurchase.totalAmount?.toFixed(2)}</p></div>
+                </div>
+
+                {/* Sign-offs */}
+                <div className="rounded-lg bg-ink-50 p-3 text-xs space-y-1">
+                  {[
+                    { label: 'Recorded by', who: detailPurchase.recordedBy, at: detailPurchase.createdAt },
+                    { label: 'Checked by', who: detailPurchase.checkedBy, at: detailPurchase.checkedAt },
+                    { label: 'Approved by', who: detailPurchase.approvedBy, at: detailPurchase.approvedAt },
+                    { label: 'Received by', who: detailPurchase.receivedBy, at: detailPurchase.receivedAt },
+                  ].filter(e => e.who).map((e, i) => (
+                    <div key={i} className="flex justify-between">
+                      <span className="text-ink-500">{e.label}</span>
+                      <span className="font-medium text-ink-700">
+                        {e.who?.name ?? '—'} {e.at ? `· ${new Date(e.at).toLocaleDateString()}` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Audit trail */}
+                <TrailTimeline trail={detailPurchase.trail ?? []} />
+
+                {/* Next actions from detail view too */}
+                {actionsFor(detailPurchase).length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1 border-t border-ink-100">
+                    {actionsFor(detailPurchase).map(a => (
+                      <button key={a.action}
+                        onClick={() => { setDetailOpen(false); openApprove(detailPurchase, a.action); }}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${ACTION_COLORS[a.action]}`}>
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </Modal>
+
+          {/* ── Approve Modal ── */}
+          <ApproveModal
+            open={approveOpen}
+            onClose={() => setApproveOpen(false)}
+            onConfirm={handleAdvance}
+            action={approveAction}
+            entityLabel={approvePurchase?.invoiceNumber || `Purchase #${approvePurchase?._id?.slice(-6)}`}
+            loading={approveLoading}
+            error={approveError}
+            currentStatus={approvePurchase?.status}
+            mode="purchase"
+            trail={approvePurchase?.trail ?? []}
+          />
+        </>
       )}
 
       {/* ── New Purchase Request Modal ── */}
