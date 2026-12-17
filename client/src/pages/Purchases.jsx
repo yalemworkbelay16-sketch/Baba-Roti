@@ -398,40 +398,21 @@ export default function Purchases() {
 
   return (
     <div className="space-y-4">
-      {/* ── Top Workflow Tabs: Pre-GRV Purchase Requests vs GRV Purchases ── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white p-2 shadow-2xs">
+      {/* ── Header: Purchase Approval (Pre-GRV) ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200 bg-white p-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setViewTab('requests')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-              viewTab === 'requests'
-                ? 'bg-amber-600 text-white shadow-xs'
-                : 'bg-ink-50 text-ink-700 hover:bg-ink-100'
-            }`}
-          >
+          <div className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs">
             <Clock size={14} />
-            <span>Purchase Requests (Pre-GRV Approval)</span>
+            <span>Purchase Approval (Pre-GRV)</span>
             {pendingPrCount > 0 && (
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                viewTab === 'requests' ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-900'
-              }`}>
+              <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {pendingPrCount}
               </span>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewTab('grv')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-              viewTab === 'grv'
-                ? 'bg-blue-700 text-white shadow-xs'
-                : 'bg-ink-50 text-ink-700 hover:bg-ink-100'
-            }`}
-          >
-            <ShoppingCart size={14} />
-            <span>Purchases / GRV ({purchases.length})</span>
-          </button>
+          </div>
+          <span className="text-xs text-ink-500">
+            Approved requests link directly to Cash GRV, Credit GRV, or Fresh Bazaar Receiving.
+          </span>
         </div>
 
         <button
@@ -443,7 +424,7 @@ export default function Purchases() {
         </button>
       </div>
 
-      {viewTab === 'requests' && (
+      {true && (
         <div className="rounded-xl border border-ink-200 bg-white overflow-hidden shadow-2xs">
           <div className="border-b border-ink-100 bg-amber-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -550,14 +531,6 @@ export default function Purchases() {
                           >
                             Fresh Bazaar
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => openConvertFromPR(pr)}
-                            className="rounded-lg bg-blue-600 hover:bg-blue-700 px-2 py-1 text-[11px] font-semibold text-white"
-                            title="Record Purchase Order / GRV"
-                          >
-                            PO GRV
-                          </button>
                         </div>
                       )}
                       {pr.status !== 'converted' && (
@@ -586,7 +559,7 @@ export default function Purchases() {
         </div>
       )}
 
-      {viewTab === 'grv' && (
+      {false && (
       <>
       {/* ── Toolbar with Search + Date View ── */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
