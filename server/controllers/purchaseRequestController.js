@@ -3,6 +3,13 @@ const PurchaseRequest = require('../models/PurchaseRequest');
 const RawMaterial = require('../models/RawMaterial');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const { sendToOne, sendTelegram, HOTEL } = require('../utils/telegramNotifier');
+
+const escapeHtml = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 
 const APPROVER_ROLES = ['admin', 'manager', 'operation_manager', 'owner', 'dev'];
 
@@ -68,7 +75,7 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
 
   let approverDoc = null;
   if (assignedApproverId) {
-    approverDoc = await User.findById(assignedApproverId).select('name').lean();
+    approverDoc = await User.findById(assignedApproverId).select('name role telegramChatId').lean();
   }
 
   const count = await PurchaseRequest.countDocuments();
@@ -105,6 +112,55 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   }).catch(() => {});
 
+  // Send attractive Telegram message to assigned approver + Admin/Owner/Dev
+  try {
+    const itemsBlock = enrichedItems
+      .map((i) => `  • <b>${escapeHtml(i.materialName)}</b> — <code>${i.requestedQty} ${escapeHtml(i.unit)}</code>`)
+      .join('\n');
+    const neededStr = pr.neededDate ? new Date(pr.neededDate).toLocaleDateString() : 'Today';
+    const tgText = [
+      `🛒 <b>${escapeHtml(HOTEL.toUpperCase())} — PURCHASE APPROVAL REQUEST</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━`,
+      `📋 <b>Request No:</b> <code>${escapeHtml(requestNumber)}</code>`,
+      `👤 <b>Requested By:</b> ${escapeHtml(pr.requestedByName)}`,
+      `🧑‍💼 <b>Assigned To:</b> ${escapeHtml(pr.assignedApproverName)}`,
+      `📅 <b>Needed By:</b> ${escapeHtml(neededStr)}`,
+      ``,
+      `📦 <b>Requested Items:</b>`,
+      itemsBlock,
+      pr.reason ? `\n📝 <b>Reason:</b> ${escapeHtml(pr.reason)}` : '',
+      `━━━━━━━━━━━━━━━━━━━━━`,
+      `⏳ <i>Status: Pending Approval</i>`,
+      `👉 Open <b>Baba Roti System → Stock &amp; Movements → Purchase Approval</b> to <b>Approve</b> or <b>Reject</b>.`,
+    ]
+      .filter((line) => line !== '')
+      .join('\n');
+
+    const sentChats = new Set();
+    if (approverDoc?.telegramChatId) {
+      await sendToOne(String(approverDoc.telegramChatId).trim(), tgText);
+      sentChats.add(String(approverDoc.telegramChatId).trim());
+    } else {
+      const managers = await User.find({
+        isActive: { $ne: false },
+        telegramChatId: { $exists: true, $ne: '' },
+        role: { $in: APPROVER_ROLES },
+      })
+        .select('telegramChatId')
+        .lean();
+      for (const m of managers) {
+        const cid = String(m.telegramChatId || '').trim();
+        if (cid && !sentChats.has(cid)) {
+          await sendToOne(cid, tgText);
+          sentChats.add(cid);
+        }
+      }
+    }
+    await sendTelegram(tgText, { adminAndDevOnly: true });
+  } catch (tgErr) {
+    console.warn('[Telegram] Purchase request notify error:', tgErr.message);
+  }
+
   res.status(201).json(pr);
 });
 
@@ -138,6 +194,25 @@ const approvePurchaseRequest = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   }).catch(() => {});
 
+  try {
+    const tgText = [
+      `❌ <b>${escapeHtml(HOTEL.toUpperCase())} — PURCHASE REJECTED</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━`,
+      `📋 <b>Request No:</b> <code>${escapeHtml(pr.requestNumber)}</code>`,
+      `👤 <b>Requested By:</b> ${escapeHtml(pr.requestedByName)}`,
+      `✖️ <b>Rejected By:</b> ${escapeHtml(pr.rejectedByName)}`,
+      `📝 <b>Reason:</b> ${escapeHtml(pr.rejectedReason)}`,
+    ].join('\n');
+
+    const reqUser = await User.findById(pr.requestedBy).select('telegramChatId').lean();
+    if (reqUser?.telegramChatId) {
+      await sendToOne(String(reqUser.telegramChatId).trim(), tgText);
+    }
+    await sendTelegram(tgText, { adminAndDevOnly: true });
+  } catch (tgErr) {
+    console.warn('[Telegram] Purchase reject notify error:', tgErr.message);
+  }
+
   res.json(pr);
 });
 
@@ -170,6 +245,25 @@ const rejectPurchaseRequest = asyncHandler(async (req, res) => {
     targetUserId: pr.requestedBy,
     createdBy: req.user._id,
   }).catch(() => {});
+
+  try {
+    const tgText = [
+      `❌ <b>${escapeHtml(HOTEL.toUpperCase())} — PURCHASE REJECTED</b>`,
+      `━━━━━━━━━━━━━━━━━━━━━`,
+      `📋 <b>Request No:</b> <code>${escapeHtml(pr.requestNumber)}</code>`,
+      `👤 <b>Requested By:</b> ${escapeHtml(pr.requestedByName)}`,
+      `✖️ <b>Rejected By:</b> ${escapeHtml(pr.rejectedByName)}`,
+      `📝 <b>Reason:</b> ${escapeHtml(pr.rejectedReason)}`,
+    ].join('\n');
+
+    const reqUser = await User.findById(pr.requestedBy).select('telegramChatId').lean();
+    if (reqUser?.telegramChatId) {
+      await sendToOne(String(reqUser.telegramChatId).trim(), tgText);
+    }
+    await sendTelegram(tgText, { adminAndDevOnly: true });
+  } catch (tgErr) {
+    console.warn('[Telegram] Purchase reject notify error:', tgErr.message);
+  }
 
   res.json(pr);
 });
