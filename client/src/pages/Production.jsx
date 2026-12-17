@@ -15,6 +15,7 @@ import UnitSelect from '../components/ui/UnitSelect';
 import { buildConflictMap, findLiveConflicts } from '../utils/duplicateFlags';
 import { RowWarningFlag, LiveConflictAlert } from '../components/common/DuplicateWarningBadge';
 import {
+  INTERNATIONAL_UNIT_GROUPS,
   convertUnit,
   formatUnitQty as sharedFormatUnitQty,
   getConversionPreview,
@@ -80,7 +81,7 @@ export default function Production() {
         _id: r._id,
         code: r.code || '',
         name: r.name || '',
-        category: r.category || '',
+        station: r.station || 'kitchen',
         yieldQuantity: r.yieldQuantity ?? 1,
         yieldUnit: r.yieldUnit || 'kg',
         estimatedUnitCost: r.estimatedUnitCost ?? 0,
@@ -2350,7 +2351,7 @@ export default function Production() {
                   <tr>
                     <th className="px-2 py-2.5">Code</th>
                     <th className="px-2 py-2.5">Recipe Name</th>
-                    <th className="px-2 py-2.5">Category</th>
+                    <th className="px-2 py-2.5">Station</th>
                     <th className="px-2 py-2.5">Yield Qty</th>
                     <th className="px-2 py-2.5">Yield Unit</th>
                     <th className="px-2 py-2.5">Est. Unit Cost</th>
@@ -2358,10 +2359,7 @@ export default function Production() {
                 </thead>
                 <tbody className="divide-y divide-ink-100">
                   {(() => {
-                    const categoryOptions = Array.from(
-                      new Set(recipes.map((r) => r.category).filter(Boolean))
-                    ).sort();
-                    const unitOptions = ['kg', 'g', 'L', 'mL', 'Pcs', 'Portion', 'Batch', 'Tray', 'Loaf'];
+                    const allUnitVals = INTERNATIONAL_UNIT_GROUPS.flatMap((g) => (g.options || []).map((o) => o.value));
                     return bulkEditRows
                       .filter((r) => {
                         const q = bulkEditSearch.trim().toLowerCase();
@@ -2369,7 +2367,7 @@ export default function Production() {
                         return (
                           r.code.toLowerCase().includes(q) ||
                           r.name.toLowerCase().includes(q) ||
-                          r.category.toLowerCase().includes(q)
+                          r.station.toLowerCase().includes(q)
                         );
                       })
                       .map((r) => (
@@ -2384,21 +2382,17 @@ export default function Production() {
                               type="text"
                               value={r.name}
                               onChange={(e) => updateBulkRow(r._id, 'name', e.target.value)}
-                              className="w-full min-w-[180px] rounded border border-ink-200 px-2 py-1.5 text-xs"
+                              className="w-full min-w-[180px] rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
                             />
                           </td>
                           <td className="p-1.5">
                             <select
-                              value={r.category}
-                              onChange={(e) => updateBulkRow(r._id, 'category', e.target.value)}
-                              className="w-full min-w-[140px] rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
+                              value={r.station}
+                              onChange={(e) => updateBulkRow(r._id, 'station', e.target.value)}
+                              className="w-full min-w-[140px] rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
                             >
-                              {!categoryOptions.includes(r.category) && r.category && (
-                                <option value={r.category}>{r.category}</option>
-                              )}
-                              {categoryOptions.map((cat) => (
-                                <option key={cat} value={cat}>{cat}</option>
-                              ))}
+                              <option value="kitchen" className="text-slate-900 bg-white">🍳 Kitchen Station</option>
+                              <option value="bar" className="text-slate-900 bg-white">☕ Bar Station</option>
                             </select>
                           </td>
                           <td className="p-1.5">
@@ -2408,20 +2402,26 @@ export default function Production() {
                               step="0.01"
                               value={r.yieldQuantity}
                               onChange={(e) => updateBulkRow(r._id, 'yieldQuantity', e.target.value)}
-                              className="w-24 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                              className="w-24 rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
                             />
                           </td>
                           <td className="p-1.5">
                             <select
                               value={r.yieldUnit}
                               onChange={(e) => updateBulkRow(r._id, 'yieldUnit', e.target.value)}
-                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
+                              className="w-36 rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
                             >
-                              {!unitOptions.includes(r.yieldUnit) && r.yieldUnit && (
-                                <option value={r.yieldUnit}>{r.yieldUnit}</option>
+                              {!allUnitVals.includes(r.yieldUnit) && r.yieldUnit && (
+                                <option value={r.yieldUnit} className="text-slate-900 bg-white">{r.yieldUnit}</option>
                               )}
-                              {unitOptions.map((u) => (
-                                <option key={u} value={u}>{u}</option>
+                              {INTERNATIONAL_UNIT_GROUPS.map((grp) => (
+                                <optgroup key={grp.group} label={grp.group} className="text-slate-900 bg-white">
+                                  {(grp.options || []).map((o) => (
+                                    <option key={o.value} value={o.value} className="text-slate-900 bg-white">
+                                      {o.label}
+                                    </option>
+                                  ))}
+                                </optgroup>
                               ))}
                             </select>
                           </td>
@@ -2432,7 +2432,7 @@ export default function Production() {
                               step="0.01"
                               value={r.estimatedUnitCost}
                               onChange={(e) => updateBulkRow(r._id, 'estimatedUnitCost', e.target.value)}
-                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
                             />
                           </td>
                         </tr>

@@ -1870,165 +1870,157 @@ const RawMaterials = () => {
             className="flex flex-col rounded-2xl border border-ink-200 bg-white p-4 sm:p-5 shadow-2xl"
             style={{ resize: 'both', overflow: 'hidden', width: 'min(980px, 95vw)', height: '90vh', minWidth: '540px', minHeight: '420px' }}
           >
-          <div className="flex items-center justify-between border-b border-ink-200 pb-3 mb-3">
-            <h2 className="text-lg font-bold text-ink-900">Bulk Edit Raw Materials</h2>
-            <button
-              type="button"
-              onClick={() => !bulkSaving && setBulkEditOpen(false)}
-              className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-            <div className="relative flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-              <input
-                type="text"
-                value={bulkEditSearch}
-                onChange={(e) => setBulkEditSearch(e.target.value)}
-                placeholder="Filter by code, name, or category..."
-                className="w-full rounded-lg border border-ink-200 py-2 pl-8 pr-3 text-xs outline-none focus:border-brass-400"
-              />
+            <div className="flex items-center justify-between border-b border-ink-200 pb-3 mb-3">
+              <h2 className="text-lg font-bold text-ink-900">Bulk Edit Raw Materials</h2>
+              <button
+                type="button"
+                onClick={() => !bulkSaving && setBulkEditOpen(false)}
+                className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+              >
+                <X size={20} />
+              </button>
             </div>
-            <span className="text-xs font-semibold text-amber-700">
-              {bulkEditRows.filter((r) => r.dirty).length} modified
-            </span>
-          </div>
 
-          {bulkFeedback && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {bulkFeedback}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div className="relative flex-1">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+                <input
+                  type="text"
+                  value={bulkEditSearch}
+                  onChange={(e) => setBulkEditSearch(e.target.value)}
+                  placeholder="Filter by code, name, or category..."
+                  className="w-full rounded-lg border border-ink-200 py-2 pl-8 pr-3 text-xs outline-none focus:border-brass-400"
+                />
+              </div>
+              <span className="text-xs font-semibold text-amber-700">
+                {bulkEditRows.filter((r) => r.dirty).length} modified
+              </span>
             </div>
-          )}
 
-          <div className="flex-1 overflow-auto rounded-lg border border-ink-200">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
-                <tr>
-                  <th className="px-2 py-2.5">Code</th>
-                  <th className="px-2 py-2.5">Name</th>
-                  <th className="px-2 py-2.5">Category</th>
-                  <th className="px-2 py-2.5">Unit</th>
-                  <th className="px-2 py-2.5">Unit Cost</th>
-                  <th className="px-2 py-2.5">Balance</th>
-                  <th className="px-2 py-2.5">Reorder</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-100">
-                {(() => {
-                  const categoryOptions = Array.from(
-                    new Set(materials.map((m) => m.category).filter(Boolean))
-                  ).sort();
-                  const unitOptions = UNITS.flatMap((g) => g.options || []);
-                  return bulkEditRows
-                    .filter((r) => {
-                      const q = bulkEditSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        r.code.toLowerCase().includes(q) ||
-                        r.name.toLowerCase().includes(q) ||
-                        r.category.toLowerCase().includes(q)
-                      );
-                    })
-                    .map((r) => (
-                      <tr key={r._id} className={r.dirty ? 'bg-amber-50/60' : 'hover:bg-ink-50/40'}>
-                        <td className="p-1.5">
-                          <span className="inline-block w-24 rounded bg-ink-50 px-2 py-1.5 text-xs font-mono text-ink-600">
-                            {r.code || '—'}
-                          </span>
-                        </td>
-                        <td className="p-1.5">
-                          <input
-                            type="text"
-                            value={r.name}
-                            onChange={(e) => updateBulkRow(r._id, 'name', e.target.value)}
-                            className="w-full min-w-[180px] rounded border border-ink-200 px-2 py-1.5 text-xs"
-                          />
-                        </td>
-                        <td className="p-1.5">
-                          <select
-                            value={r.category}
-                            onChange={(e) => updateBulkRow(r._id, 'category', e.target.value)}
-                            className="w-full min-w-[140px] rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
-                          >
-                            {!categoryOptions.includes(r.category) && r.category && (
-                              <option value={r.category}>{r.category}</option>
-                            )}
-                            {categoryOptions.map((cat) => (
-                              <option key={cat} value={cat}>{cat}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-1.5">
-                          <select
-                            value={r.unit}
-                            onChange={(e) => updateBulkRow(r._id, 'unit', e.target.value)}
-                            className="w-full min-w-[120px] rounded border border-ink-200 px-2 py-1.5 text-xs bg-white"
-                          >
-                            {!unitOptions.some((u) => u.value === r.unit) && r.unit && (
-                              <option value={r.unit}>{r.unit}</option>
-                            )}
-                            {UNITS.map((grp) => (
-                              <optgroup key={grp.label} label={grp.label}>
-                                {(grp.options || []).map((u) => (
-                                  <option key={u.value} value={u.value}>{u.label}</option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={r.unitCost}
-                            onChange={(e) => updateBulkRow(r._id, 'unitCost', e.target.value)}
-                            className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
-                          />
-                        </td>
-                        <td className="p-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={r.currentStock}
-                            onChange={(e) => updateBulkRow(r._id, 'currentStock', e.target.value)}
-                            className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
-                          />
-                        </td>
-                        <td className="p-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={r.reorderLevel}
-                            onChange={(e) => updateBulkRow(r._id, 'reorderLevel', e.target.value)}
-                            className="w-24 rounded border border-ink-200 px-2 py-1.5 text-xs"
-                          />
-                        </td>
-                      </tr>
-                    ));
-                })()}
-              </tbody>
-            </table>
-          </div>
+            {bulkFeedback && (
+              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                {bulkFeedback}
+              </div>
+            )}
 
-          <div className="flex justify-end gap-2 border-t border-ink-200 pt-3 mt-3">
-            <Button variant="ghost" onClick={() => setBulkEditOpen(false)} disabled={bulkSaving}>
-              Cancel
-            </Button>
-            <Button variant="brass" onClick={handleBulkSave} disabled={bulkSaving}>
-              {bulkSaving ? 'Saving...' : 'Save All Changes'}
-            </Button>
-          </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+            <div className="flex-1 overflow-auto rounded-lg border border-ink-200">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-ink-50 text-[11px] font-semibold uppercase text-ink-600 border-b border-ink-200">
+                  <tr>
+                    <th className="px-2 py-2.5">Code</th>
+                    <th className="px-2 py-2.5">Name</th>
+                    <th className="px-2 py-2.5">Category</th>
+                    <th className="px-2 py-2.5">Unit</th>
+                    <th className="px-2 py-2.5">Unit Cost</th>
+                    <th className="px-2 py-2.5">Balance</th>
+                    <th className="px-2 py-2.5">Reorder</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {(() => {
+                    const categoryOptions = Array.from(
+                      new Set([
+                        ...CATEGORIES.flatMap((g) => g.items || []),
+                        ...materials.map((m) => m.category).filter(Boolean),
+                        ...(customCategories || []),
+                      ])
+                    ).sort((a, b) => a.localeCompare(b));
+                    const unitItems = UNITS.flatMap((g) => g.items || []);
+                    return bulkEditRows
+                      .filter((r) => {
+                        const q = bulkEditSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          r.code.toLowerCase().includes(q) ||
+                          r.name.toLowerCase().includes(q) ||
+                          r.category.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((r) => (
+                        <tr key={r._id} className={r.dirty ? 'bg-amber-50/60' : 'hover:bg-ink-50/40'}>
+                          <td className="p-1.5">
+                            <span className="inline-block w-24 rounded bg-ink-50 px-2 py-1.5 text-xs font-mono text-ink-600">
+                              {r.code || '—'}
+                            </span>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={r.name}
+                              onChange={(e) => updateBulkRow(r._id, 'name', e.target.value)}
+                              className="w-full min-w-[180px] rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <select
+                              value={r.category}
+                              onChange={(e) => updateBulkRow(r._id, 'category', e.target.value)}
+                              className="w-full min-w-[150px] rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
+                            >
+                              {!categoryOptions.includes(r.category) && r.category && (
+                                <option value={r.category} className="text-slate-900 bg-white">{r.category}</option>
+                              )}
+                              {categoryOptions.map((cat) => (
+                                <option key={cat} value={cat} className="text-slate-900 bg-white">{cat}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-1.5">
+                            <select
+                              value={r.unit}
+                              onChange={(e) => updateBulkRow(r._id, 'unit', e.target.value)}
+                              className="w-full min-w-[140px] rounded border border-ink-200 px-2 py-1.5 text-xs text-slate-900 bg-white"
+                            >
+                              {!unitItems.includes(r.unit) && r.unit && (
+                                <option value={r.unit} className="text-slate-900 bg-white">{r.unit}</option>
+                              )}
+                              {UNITS.map((grp) => (
+                                <optgroup key={grp.group} label={grp.group} className="text-slate-900 bg-white">
+                                  {(grp.items || []).map((u) => (
+                                    <option key={u} value={u} className="text-slate-900 bg-white">{u}</option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={r.unitCost}
+                              onChange={(e) => updateBulkRow(r._id, 'unitCost', e.target.value)}
+                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={r.currentStock}
+                              onChange={(e) => updateBulkRow(r._id, 'currentStock', e.target.value)}
+                              className="w-28 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={r.reorderLevel}
+                              onChange={(e) => updateBulkRow(r._id, 'reorderLevel', e.target.value)}
+                              className="w-24 rounded border border-ink-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                        </tr>
+                      ));
+                  })()}
+                </tbody>
+              </table>
+            </div>
 
-export default RawMaterials;
+            <div className="flex justify-end gap-2 border-t border-ink-200 pt-3 mt-3">
+              <Button variant="ghost" onClick={() => setBulkEditOpen(false)} disabled={bulkSaving}>
+                Cancel
+            

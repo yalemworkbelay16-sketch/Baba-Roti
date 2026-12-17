@@ -858,7 +858,9 @@ const bulkUpdateProductionRecipes = asyncHandler(async (req, res) => {
     try {
       const updateFields = {};
       if (item.name !== undefined) updateFields.name = String(item.name).trim();
-      if (item.category !== undefined) updateFields.category = String(item.category).trim();
+      if (item.station !== undefined && ['kitchen', 'bar'].includes(item.station)) {
+        updateFields.station = item.station;
+      }
       if (item.yieldQuantity !== undefined && item.yieldQuantity !== '') {
         updateFields.yieldQuantity = Math.max(0.001, Number(item.yieldQuantity) || 1);
       }
