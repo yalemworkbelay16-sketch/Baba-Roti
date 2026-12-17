@@ -71,28 +71,28 @@ const normCnetName = (n) =>
    Also extracts financial summary: Sub Total, Add Charge, Discount, Total Tax, Grand Total.
 ───────────────────────────────────────────────────────────────────────── */
 function parseCnetPosSheet(rawRows) {
-  // Find the header row: must contain both "Article Code" and "Article Name" (or Item Code / Item Name)
+  // Find the header row: scan up to 40 rows for Code + Name/Description headers
   let headerIdx = -1;
   let colMap = {};
 
-  for (let i = 0; i < Math.min(rawRows.length, 20); i++) {
+  for (let i = 0; i < Math.min(rawRows.length, 40); i++) {
     const row = rawRows[i];
     const keys = Object.keys(row).map(k => String(k).trim());
     const vals = Object.values(row).map(v => String(v || '').trim().toLowerCase());
     const allText = [...keys, ...vals];
     if (
       allText.some(t => /(article|item|product).?code|^code$|^plu$/i.test(t)) &&
-      allText.some(t => /(article|item|product).?name/i.test(t))
+      allText.some(t => /(article|item|product).?name|^name$|^description$|^item$/i.test(t))
     ) {
       headerIdx = i;
       for (const k of Object.keys(row)) {
         const v = String(row[k] || '').trim().toLowerCase();
         const kl = String(k || '').trim().toLowerCase();
         if (/(article|item|product).?code|^code$|^plu$/i.test(v) || /(article|item|product).?code/i.test(kl)) colMap.code = k;
-        if (/(article|item|product).?name/i.test(v) || /(article|item|product).?name/i.test(kl)) colMap.name = k;
-        if (/^(quantity|qty|sold.?qty|sales.?qty)$/i.test(v) || /^(quantity|qty|sold.?qty|sales.?qty)$/i.test(kl)) colMap.qty = k;
-        if (/avg.?amount|unit.?price|^rate$|^price$/i.test(v) || /avg.?amount|unit.?price/i.test(kl)) colMap.avgAmt = k;
-        if (/total.?amount|net.?amount|^total$/i.test(v) || /total.?amount|net.?amount/i.test(kl)) colMap.totalAmt = k;
+        if (/(article|item|product).?name|^name$|^description$|^item$/i.test(v) || /(article|item|product).?name/i.test(kl)) colMap.name = k;
+        if (/^(quantity|qty|qnty|sold.?qty|sales.?qty|count|sold)$/i.test(v) || /^(quantity|qty|qnty|sold.?qty|sales.?qty)$/i.test(kl)) colMap.qty = k;
+        if (/avg.?amount|avg.?price|unit.?price|^rate$|^price$/i.test(v) || /avg.?amount|unit.?price/i.test(kl)) colMap.avgAmt = k;
+        if (/total.?amount|net.?amount|^total$|^amount$|^revenue$/i.test(v) || /total.?amount|net.?amount/i.test(kl)) colMap.totalAmt = k;
       }
       break;
     }
@@ -100,16 +100,53 @@ function parseCnetPosSheet(rawRows) {
   if (headerIdx === -1 && rawRows.length > 0) {
     const keys = Object.keys(rawRows[0]);
     if (
-      keys.some(k => /(article|item|product).?code/i.test(k)) &&
-      keys.some(k => /(article|item|product).?name/i.test(k))
+      keys.some(k => /(article|item|product).?code|^code$/i.test(k)) &&
+      keys.some(k => /(article|item|product).?name|^name$|^description$/i.test(k))
     ) {
       headerIdx = -1;
       for (const k of keys) {
-        if (/(article|item|product).?code/i.test(k)) colMap.code = k;
-        if (/(article|item|product).?name/i.test(k)) colMap.name = k;
-        if (/quantity|qty/i.test(k)) colMap.qty = k;
-        if (/avg.?amount|unit.?price/i.test(k)) colMap.avgAmt = k;
-        if (/total.?amount|net.?amount/i.test(k)) colMap.totalAmt = k;
+        if (/(article|item|product).?code|^code$/i.test(k)) colMap.code = k;
+        if (/(article|item|product).?name|^name$|^description$/i.test(k)) colMap.name = k;
+        if (/quantity|qty|qnty|sold|count/i.test(k)) colMap.qty = k;
+        if (/avg.?amount|avg.?price|unit.?price|price/i.test(k)) colMap.avgAmt = k;
+        if (/total.?amount|net.?amount|total|amount/i.test(k)) colMap.totalAmt = k;
+      }
+    }
+  }
+
+  // Fallback detector for headerless CNET / BABA ROTI POS exports (where rows start directly with P-xxxx etc.)
+  if (!colMap.name && !colMap.code && rawRows.length > 0) {
+    const allKeys = Object.keys(rawRows[0]);
+    for (let i = 0; i < rawRows.length; i++) {
+      const row = rawRows[i];
+      const codeKey = allKeys.find(k => /^[A-Z]{1,5}-[A-Z0-9-]+$/i.test(String(row[k] || '').trim()));
+      if (codeKey) {
+        const codeIdx = allKeys.indexOf(codeKey);
+        const afterKeys = allKeys.slice(codeIdx + 1);
+        const nameKey = afterKeys.find(k => {
+          const val = String(row[k] || '').trim();
+          return val && isNaN(Number(val.replace(/,/g, '')));
+        });
+        const numKeys = afterKeys.filter(k => {
+          if (k === nameKey) return false;
+          const val = String(row[k] || '').replace(/,/g, '').trim();
+          return val !== '' && !isNaN(Number(val));
+        });
+        if (nameKey && numKeys.length >= 1) {
+          colMap.code = codeKey;
+          colMap.name = nameKey;
+          colMap.qty = numKeys[0];
+          if (numKeys.length >= 3) {
+            colMap.avgAmt = numKeys[1];
+            colMap.totalAmt = numKeys[numKeys.length - 1];
+          } else if (numKeys.length === 2) {
+            colMap.totalAmt = numKeys[1];
+          } else {
+            colMap.totalAmt = numKeys[0];
+          }
+          headerIdx = i - 1;
+          break;
+        }
       }
     }
   }
@@ -829,175 +866,175 @@ export default function SalesImport() {
           });
 
           return (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-300">
-                  <Zap size={12} /> Standard POS Format Auto-Detected
-                </span>
-                <span className="text-sm font-semibold text-ink-700">
-                  {parsed.rows.length} product lines
-                </span>
-                {products.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                    <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 px-2.5 py-0.5">
-                      ✓ {exactCnt} Exact Match
-                    </span>
-                    {diffCnt > 0 && (
-                      <span className="rounded-full bg-amber-50 border border-amber-300 text-amber-800 px-2.5 py-0.5">
-                        ⚠ {diffCnt} Name/Code Differ
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-300">
+                    <Zap size={12} /> Standard POS Format Auto-Detected
+                  </span>
+                  <span className="text-sm font-semibold text-ink-700">
+                    {parsed.rows.length} product lines
+                  </span>
+                  {products.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 px-2.5 py-0.5">
+                        ✓ {exactCnt} Exact Match
                       </span>
-                    )}
-                    {unmatchedCnt > 0 && (
-                      <span className="rounded-full bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-0.5">
-                        ✕ {unmatchedCnt} Not Found
-                      </span>
-                    )}
-                  </div>
-                )}
+                      {diffCnt > 0 && (
+                        <span className="rounded-full bg-amber-50 border border-amber-300 text-amber-800 px-2.5 py-0.5">
+                          ⚠ {diffCnt} Name/Code Differ
+                        </span>
+                      )}
+                      {unmatchedCnt > 0 && (
+                        <span className="rounded-full bg-rose-50 border border-rose-200 text-rose-700 px-2.5 py-0.5">
+                          ✕ {unmatchedCnt} Not Found
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <button onClick={resetAll} className="text-xs text-red-600 font-semibold hover:underline">
+                  Cancel / Upload Different File
+                </button>
               </div>
-              <button onClick={resetAll} className="text-xs text-red-600 font-semibold hover:underline">
-                Cancel / Upload Different File
-              </button>
-            </div>
 
-            {/* Parsed preview table */}
-            <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-xs max-h-80">
-              <table className="min-w-full text-xs divide-y divide-ink-100">
-                <thead className="bg-ink-100/80 sticky top-0">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-bold text-ink-700">#</th>
-                    <th className="px-3 py-2 text-left font-bold text-ink-700">Article Code</th>
-                    <th className="px-3 py-2 text-left font-bold text-ink-700">Article Name</th>
-                    <th className="px-3 py-2 text-left font-bold text-ink-700">System Match</th>
-                    <th className="px-3 py-2 text-right font-bold text-ink-700">Qty</th>
-                    <th className="px-3 py-2 text-right font-bold text-ink-700">Avg Amount (ETB)</th>
-                    <th className="px-3 py-2 text-right font-bold text-ink-700">Total Amount (ETB)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-ink-50 text-ink-700">
-                  {previewRows.map((row, i) => (
-                    <tr key={i} className={`hover:bg-blue-50/20 ${row.status === 'diff' ? 'bg-amber-50/40' : row.status === 'unmatched' ? 'bg-rose-50/30' : ''}`}>
-                      <td className="px-3 py-1.5 text-ink-400 font-mono text-[11px]">{i + 1}</td>
-                      <td className="px-3 py-1.5 font-mono text-blue-700 font-semibold">{row.code || '—'}</td>
-                      <td className="px-3 py-1.5 font-semibold text-ink-900">{row.name}</td>
-                      <td className="px-3 py-1.5 text-[11px]">
-                        {row.status === 'exact' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
-                            ✓ Matched
-                          </span>
-                        )}
-                        {row.status === 'diff' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold">
-                            ⚠ {row.note}
-                          </span>
-                        )}
-                        {row.status === 'unmatched' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 font-semibold">
-                            Not Found
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-1.5 text-right tabular">{row.qty}</td>
-                      <td className="px-3 py-1.5 text-right tabular text-ink-600">{row.avgAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                      <td className="px-3 py-1.5 text-right tabular font-semibold text-blue-700">{row.totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+              {/* Parsed preview table */}
+              <div className="overflow-x-auto rounded-xl border border-ink-200 shadow-xs max-h-80">
+                <table className="min-w-full text-xs divide-y divide-ink-100">
+                  <thead className="bg-ink-100/80 sticky top-0">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-bold text-ink-700">#</th>
+                      <th className="px-3 py-2 text-left font-bold text-ink-700">Article Code</th>
+                      <th className="px-3 py-2 text-left font-bold text-ink-700">Article Name</th>
+                      <th className="px-3 py-2 text-left font-bold text-ink-700">System Match</th>
+                      <th className="px-3 py-2 text-right font-bold text-ink-700">Qty</th>
+                      <th className="px-3 py-2 text-right font-bold text-ink-700">Avg Amount (ETB)</th>
+                      <th className="px-3 py-2 text-right font-bold text-ink-700">Total Amount (ETB)</th>
                     </tr>
-                  ))}
-                </tbody>
-                <tfoot className="bg-ink-50/90 text-xs border-t-2 border-ink-200 divide-y divide-ink-200/60 font-medium">
-                  {/* Total sold items count & line sum */}
-                  <tr className="bg-ink-100/70 font-semibold text-ink-900">
-                    <td colSpan={4} className="px-3 py-2 font-bold text-ink-900">
-                      Total ({parsed.rows.length} items)
-                    </td>
-                    <td className="px-3 py-2 text-right tabular font-bold text-ink-900">
-                      {parsed.rows.reduce((s, r) => s + r.qty, 0).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2 text-right text-ink-400 font-normal">—</td>
-                    <td className="px-3 py-2 text-right tabular font-bold text-blue-900">
-                      ETB {parsed.rows.reduce((s, r) => s + r.totalAmt, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink-50 text-ink-700">
+                    {previewRows.map((row, i) => (
+                      <tr key={i} className={`hover:bg-blue-50/20 ${row.status === 'diff' ? 'bg-amber-50/40' : row.status === 'unmatched' ? 'bg-rose-50/30' : ''}`}>
+                        <td className="px-3 py-1.5 text-ink-400 font-mono text-[11px]">{i + 1}</td>
+                        <td className="px-3 py-1.5 font-mono text-blue-700 font-semibold">{row.code || '—'}</td>
+                        <td className="px-3 py-1.5 font-semibold text-ink-900">{row.name}</td>
+                        <td className="px-3 py-1.5 text-[11px]">
+                          {row.status === 'exact' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 font-bold">
+                              ✓ Matched
+                            </span>
+                          )}
+                          {row.status === 'diff' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 font-semibold">
+                              ⚠ {row.note}
+                            </span>
+                          )}
+                          {row.status === 'unmatched' && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 font-semibold">
+                              Not Found
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular">{row.qty}</td>
+                        <td className="px-3 py-1.5 text-right tabular text-ink-600">{row.avgAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                        <td className="px-3 py-1.5 text-right tabular font-semibold text-blue-700">{row.totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-ink-50/90 text-xs border-t-2 border-ink-200 divide-y divide-ink-200/60 font-medium">
+                    {/* Total sold items count & line sum */}
+                    <tr className="bg-ink-100/70 font-semibold text-ink-900">
+                      <td colSpan={4} className="px-3 py-2 font-bold text-ink-900">
+                        Total ({parsed.rows.length} items)
+                      </td>
+                      <td className="px-3 py-2 text-right tabular font-bold text-ink-900">
+                        {parsed.rows.reduce((s, r) => s + r.qty, 0).toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2 text-right text-ink-400 font-normal">—</td>
+                      <td className="px-3 py-2 text-right tabular font-bold text-blue-900">
+                        ETB {parsed.rows.reduce((s, r) => s + r.totalAmt, 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
 
-                  {/* Financial Breakdown Section (Sub Total, Add Charge, Discount, Total Tax, Grand Total) */}
-                  <tr className="bg-white/80">
-                    <td colSpan={5} className="px-3 py-1.5 text-right font-semibold text-ink-700">
-                      Sub Total:
-                    </td>
-                    <td className="px-3 py-1.5 text-right text-ink-400">—</td>
-                    <td className="px-3 py-1.5 text-right tabular font-bold text-ink-900">
-                      ETB {Number(parsed.summary?.subTotal ?? parsed.rows.reduce((s, r) => s + r.totalAmt, 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                    {/* Financial Breakdown Section (Sub Total, Add Charge, Discount, Total Tax, Grand Total) */}
+                    <tr className="bg-white/80">
+                      <td colSpan={5} className="px-3 py-1.5 text-right font-semibold text-ink-700">
+                        Sub Total:
+                      </td>
+                      <td className="px-3 py-1.5 text-right text-ink-400">—</td>
+                      <td className="px-3 py-1.5 text-right tabular font-bold text-ink-900">
+                        ETB {Number(parsed.summary?.subTotal ?? parsed.rows.reduce((s, r) => s + r.totalAmt, 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
 
-                  <tr className="bg-white/80">
-                    <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-amber-700">
-                      + Add Charge (Service Charge):
-                    </td>
-                    <td className="px-3 py-1.5 text-right text-ink-400">—</td>
-                    <td className="px-3 py-1.5 text-right tabular font-semibold text-amber-800">
-                      ETB {Number(parsed.summary?.addCharge || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                    <tr className="bg-white/80">
+                      <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-amber-700">
+                        + Add Charge (Service Charge):
+                      </td>
+                      <td className="px-3 py-1.5 text-right text-ink-400">—</td>
+                      <td className="px-3 py-1.5 text-right tabular font-semibold text-amber-800">
+                        ETB {Number(parsed.summary?.addCharge || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
 
-                  <tr className="bg-white/80">
-                    <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-purple-700">
-                      - Discount:
-                    </td>
-                    <td className="px-3 py-1.5 text-right text-ink-400">—</td>
-                    <td className="px-3 py-1.5 text-right tabular font-semibold text-purple-700">
-                      ETB {Number(parsed.summary?.discount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                    <tr className="bg-white/80">
+                      <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-purple-700">
+                        - Discount:
+                      </td>
+                      <td className="px-3 py-1.5 text-right text-ink-400">—</td>
+                      <td className="px-3 py-1.5 text-right tabular font-semibold text-purple-700">
+                        ETB {Number(parsed.summary?.discount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
 
-                  <tr className="bg-white/80">
-                    <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-blue-700">
-                      + Total Tax (VAT):
-                    </td>
-                    <td className="px-3 py-1.5 text-right text-ink-400">—</td>
-                    <td className="px-3 py-1.5 text-right tabular font-semibold text-blue-800">
-                      ETB {Number(parsed.summary?.totalTax || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
+                    <tr className="bg-white/80">
+                      <td colSpan={5} className="px-3 py-1.5 text-right font-medium text-blue-700">
+                        + Total Tax (VAT):
+                      </td>
+                      <td className="px-3 py-1.5 text-right text-ink-400">—</td>
+                      <td className="px-3 py-1.5 text-right tabular font-semibold text-blue-800">
+                        ETB {Number(parsed.summary?.totalTax || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
 
-                  <tr className="bg-emerald-50/90 border-t-2 border-emerald-300 font-extrabold text-emerald-950">
-                    <td colSpan={5} className="px-3 py-2 text-right uppercase tracking-wider text-emerald-900 text-xs">
-                      Grand Total:
-                    </td>
-                    <td className="px-3 py-2 text-right text-emerald-600">—</td>
-                    <td className="px-3 py-2 text-right tabular font-black text-emerald-700 text-sm">
-                      ETB {Number(parsed.summary?.grandTotal ?? parsed.rows.reduce((s, r) => s + r.totalAmt, 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
+                    <tr className="bg-emerald-50/90 border-t-2 border-emerald-300 font-extrabold text-emerald-950">
+                      <td colSpan={5} className="px-3 py-2 text-right uppercase tracking-wider text-emerald-900 text-xs">
+                        Grand Total:
+                      </td>
+                      <td className="px-3 py-2 text-right text-emerald-600">—</td>
+                      <td className="px-3 py-2 text-right tabular font-black text-emerald-700 text-sm">
+                        ETB {Number(parsed.summary?.grandTotal ?? parsed.rows.reduce((s, r) => s + r.totalAmt, 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
 
-            {/* Info box */}
-            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 flex items-start gap-3">
-              <CheckCircle className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-bold text-blue-950">How this import works</p>
-                <ul className="mt-1 space-y-0.5 text-blue-800 list-disc pl-4">
-                  <li><strong>Article Code</strong> and <strong>Article Name</strong> are matched strictly by exact normalized code/name (no accidental partial matches).</li>
-                  <li>Matched products with recipes → ingredients deducted from stock automatically.</li>
-                  <li><strong>Total Amount</strong> is used as the line revenue; <strong>Avg Amount</strong> as the unit selling price.</li>
-                  <li>Unmatched items are recorded without affecting stock.</li>
-                </ul>
+              {/* Info box */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-900 flex items-start gap-3">
+                <CheckCircle className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-blue-950">How this import works</p>
+                  <ul className="mt-1 space-y-0.5 text-blue-800 list-disc pl-4">
+                    <li><strong>Article Code</strong> and <strong>Article Name</strong> are matched strictly by exact normalized code/name (no accidental partial matches).</li>
+                    <li>Matched products with recipes → ingredients deducted from stock automatically.</li>
+                    <li><strong>Total Amount</strong> is used as the line revenue; <strong>Avg Amount</strong> as the unit selling price.</li>
+                    <li>Unmatched items are recorded without affecting stock.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-ink-100">
+                <Button
+                  onClick={handleCnetSubmit}
+                  disabled={loading}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 shadow-md flex items-center gap-2"
+                >
+                  {loading ? t('salesImport.processing') : `${isAmharic ? 'አረጋግጥና አስገባ' : 'Confirm & Import'} (${parsed.rows.length} ${isAmharic ? 'ዕቃዎች' : 'Items'})`}
+                  <ArrowRight size={16} />
+                </Button>
               </div>
             </div>
-
-            <div className="flex justify-end pt-2 border-t border-ink-100">
-              <Button
-                onClick={handleCnetSubmit}
-                disabled={loading}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 shadow-md flex items-center gap-2"
-              >
-                {loading ? t('salesImport.processing') : `${isAmharic ? 'አረጋግጥና አስገባ' : 'Confirm & Import'} (${parsed.rows.length} ${isAmharic ? 'ዕቃዎች' : 'Items'})`}
-                <ArrowRight size={16} />
-              </Button>
-            </div>
-          </div>
           );
         })()}
 
