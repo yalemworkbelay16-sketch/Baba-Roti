@@ -16,7 +16,26 @@ export default function ExportDropdown({
   buttonClassName = '',
 }) {
   const [open, setOpen] = useState(false);
+  const [resolvedAlign, setResolvedAlign] = useState(align);
   const menuRef = useRef(null);
+
+  const toggleOpen = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && menuRef.current) {
+        const rect = menuRef.current.getBoundingClientRect();
+        const sidebarWidth = window.innerWidth >= 1024 ? 260 : 12;
+        if (rect.right - 232 < sidebarWidth) {
+          setResolvedAlign('left');
+        } else if (rect.left + 232 > window.innerWidth - 12) {
+          setResolvedAlign('right');
+        } else {
+          setResolvedAlign(align);
+        }
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -73,7 +92,7 @@ export default function ExportDropdown({
       <div className="relative inline-block text-left" ref={menuRef}>
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
           className={buttonClassName || "inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700 shadow-xs hover:border-ink-300 hover:bg-ink-50 transition cursor-pointer"}
           title="Export Data as Excel, PDF, or CSV"
         >
@@ -84,7 +103,7 @@ export default function ExportDropdown({
 
         {open && (
           <div
-            className={`absolute ${align === 'left' ? 'left-0 origin-top-left' : 'right-0 origin-top-right'} z-50 mt-1.5 w-56 rounded-2xl border border-ink-200 bg-white p-2 shadow-2xl ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-100`}
+            className={`absolute ${resolvedAlign === 'left' ? 'left-0 origin-top-left' : 'right-0 origin-top-right'} z-50 mt-1.5 w-56 rounded-2xl border border-ink-200 bg-white p-2 shadow-2xl ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-100`}
             style={{ backgroundColor: '#ffffff' }}
           >
             <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-ink-400 border-b border-ink-100 mb-1">
