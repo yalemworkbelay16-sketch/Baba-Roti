@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Trash2, ChevronDown, ChevronRight, Eye, X, ShoppingCart, Search, CheckCircle2, Clock, Check, AlertCircle, FileText, Calendar } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import api from '../api/axios';
@@ -36,6 +37,7 @@ const ACTION_COLORS = {
 };
 
 export default function Purchases() {
+  const navigate = useNavigate();
   const { user, can, canCrud } = useAuth();
   const canEdit = canCrud ? canCrud('purchases', 'edit') : can('recordGoods');
   const [purchases, setPurchases] = useState([]);
@@ -523,13 +525,40 @@ export default function Purchases() {
                         </>
                       )}
                       {pr.status === 'approved' && canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => openConvertFromPR(pr)}
-                          className="rounded-lg bg-blue-600 hover:bg-blue-700 px-2.5 py-1 text-[11px] font-semibold text-white"
-                        >
-                          Record GRV
-                        </button>
+                        <div className="inline-flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/transactions/cash-grv?prId=${pr._id}`)}
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2 py-1 text-[11px] font-semibold text-white"
+                            title="Receive via Cash Goods Receiving (Cash GRV)"
+                          >
+                            Cash GRV
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/transactions/credit-grv?prId=${pr._id}`)}
+                            className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-2 py-1 text-[11px] font-semibold text-white"
+                            title="Receive via Credit Goods Receiving (Credit GRV)"
+                          >
+                            Credit GRV
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/transactions/fresh-bazaar?prId=${pr._id}`)}
+                            className="rounded-lg bg-teal-600 hover:bg-teal-700 px-2 py-1 text-[11px] font-semibold text-white"
+                            title="Receive via Fresh Bazaar Receiving"
+                          >
+                            Fresh Bazaar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openConvertFromPR(pr)}
+                            className="rounded-lg bg-blue-600 hover:bg-blue-700 px-2 py-1 text-[11px] font-semibold text-white"
+                            title="Record Purchase Order / GRV"
+                          >
+                            PO GRV
+                          </button>
+                        </div>
                       )}
                       {pr.status !== 'converted' && (
                         <button

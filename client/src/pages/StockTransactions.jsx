@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Plus, Trash2, Search, CircleArrowDown, CircleArrowUp,
   ShoppingBag, CreditCard, Flame, TrendingDown, TrendingUp, Leaf, X, Eye, Paperclip, Pencil,
@@ -74,6 +74,7 @@ const toLocalDateString = (d = new Date()) => {
 // ── Component ─────────────────────────────────────────────────────────
 export default function StockTransactions({ defaultVoucher } = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useLanguage();
   const { can, hasRole, canCrud, user } = useAuth();
   const canEdit = canCrud ? canCrud('stockMovements', 'edit') : can('recordGoods');
@@ -158,6 +159,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [approvedPRs, setApprovedPRs] = useState([]);
+  const [linkedPrId, setLinkedPrId] = useState('');
 
   // Workflow approval state
   const [approveOpen, setApproveOpen] = useState(false);
@@ -192,11 +195,50 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     }).catch(() => setTransactions([]));
   }, [filterType, fromDate, toDate]);
 
+  const loadApprovedPRs = useCallback(() => {
+    api.get('/purchase-requests')
+      .then(r => setApprovedPRs((Array.isArray(r.data) ? r.data : []).filter(pr => pr.status === 'approved')))
+      .catch(() => setApprovedPRs([]));
+  }, []);
+
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     api.get('/materials').then(r => setMaterials(Array.isArray(r.data) ? r.data : [])).catch(() => setMaterials([]));
     api.get('/suppliers').then(r => setSuppliers(Array.isArray(r.data) ? r.data : [])).catch(() => setSuppliers([]));
-  }, []);
+    loadApprovedPRs();
+  }, [loadApprovedPRs]);
+
+  const applyPurchaseRequestToForm = useCallback((pr, vKey) => {
+    if (!pr) return;
+    setEditingTxn(null);
+    setActiveV(voucherByKey[vKey]);
+    setLinkedPrId(pr._id);
+    const base = emptyForm(vKey, defaultUserStation);
+    setForm({
+      ...base,
+      reference: pr.requestNumber || '',
+      notes: pr.reason ? `PR ${pr.requestNumber}: ${pr.reason}` : `From ${pr.requestNumber}`,
+      items: (pr.items || []).map(it => ({
+        material: it.material?._id || it.material || '',
+        quantity: it.requestedQty ?? 1,
+        unitCost: it.estimatedUnitCost ?? it.material?.unitCost ?? '',
+      })),
+    });
+    setError('');
+    setModalOpen(true);
+  }, [defaultUserStation]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const prId = params.get('prId');
+    if (prId && approvedPRs.length > 0 && ['cash_grv', 'credit_grv', 'fresh_bazaar'].includes(filterType)) {
+      const found = approvedPRs.find(p => p._id === prId);
+      if (found) {
+        applyPurchaseRequestToForm(found, filterType);
+        navigate(location.pathname, { replace: true });
+      }
+    }
+  }, [location.search, location.pathname, approvedPRs, filterType, applyPurchaseRequestToForm, navigate]);
 
   const voucherCounts = useMemo(() => {
     const counts = { all: transactions.length };
@@ -296,6 +338,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const openForm = key => {
     setEditingTxn(null);
+    setLinkedPrId('');
     setActiveV(voucherByKey[key]);
     setForm(emptyForm(key, defaultUserStation));
     setError('');
@@ -374,6 +417,11 @@ export default function StockTransactions({ defaultVoucher } = {}) {
         await api.put(`/transactions/${editingTxn._id}`, payload);
       } else {
         await api.post('/transactions', payload);
+        if (linkedPrId) {
+          await api.post(`/purchase-requests/${linkedPrId}/convert`, {}).catch(() => {});
+          setLinkedPrId('');
+          loadApprovedPRs();
+        }
       }
       setModalOpen(false);
       setEditingTxn(null);
@@ -844,6 +892,41 @@ export default function StockTransactions({ defaultVoucher } = {}) {
               {activeV.description} — stock will be <strong>{activeV.direction === 'in' ? 'increased' : 'decreased'}</strong>
             </div>
             {error && <div className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"><X size={14} />{error}</div>}
+            {!editingTxn && ['cash_grv', 'credit_grv', 'fresh_bazaar'].includes(form.voucherType) && approvedPRs.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
+                <label className="mb-1 block text-xs font-bold text-amber-900">
+                  Link Approved Purchase Request (Pre-GRV Approval)
+                </label>
+                <select
+                  value={linkedPrId}
+                  onChange={e => {
+                    const id = e.target.value;
+                    setLinkedPrId(id);
+                    const pr = approvedPRs.find(p => p._id === id);
+                    if (pr) {
+                      setForm(f => ({
+                        ...f,
+                        reference: pr.requestNumber || f.reference,
+                        notes: pr.reason ? `PR ${pr.requestNumber}: ${pr.reason}` : `From ${pr.requestNumber}`,
+                        items: (pr.items || []).map(it => ({
+                          material: it.material?._id || it.material || '',
+                          quantity: it.requestedQty ?? 1,
+                          unitCost: it.estimatedUnitCost ?? it.material?.unitCost ?? '',
+                        })),
+                      }));
+                    }
+                  }}
+                  className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800"
+                >
+                  <option value="">-- Optional: Load items from an Approved Purchase Request --</option>
+                  {approvedPRs.map(pr => (
+                    <option key={pr._id} value={pr._id}>
+                      {pr.requestNumber} — {(pr.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-ink-500">Voucher No <span className="font-normal text-ink-400">(auto if blank)</span></label>
@@ -1188,4 +1271,3 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     </div>
   );
 }
-                                                                          

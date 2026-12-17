@@ -59,8 +59,8 @@ const resolveSidebarTheme = (sidebarThemeId, isDark) => {
 
 // ── Submenu Link Definitions ──────────────────────────────────────────
 const STOCK_ITEMS = [
-  { to: '/purchases', label: 'Purchase Approval & GRV', icon: ShoppingBagRoundedIcon },
   { to: '/transactions', label: 'All Movements', icon: SwapHorizRoundedIcon, end: true },
+  { to: '/purchases', label: 'Purchase Approval & GRV', icon: ShoppingBagRoundedIcon },
   { to: '/transactions/cash-grv', label: 'Cash Goods Receiving', icon: ShoppingBagRoundedIcon },
   { to: '/transactions/credit-grv', label: 'Credit Goods Receiving', icon: CreditCardRoundedIcon },
   { to: '/transactions/fresh-bazaar', label: 'Fresh Bazaar Receiving', icon: SpaRoundedIcon },
@@ -528,8 +528,8 @@ const Sidebar = ({
 
   // Submenu items (dynamically translated)
   const stockItems = [
-    { to: '/purchases', label: isAmharic ? 'የግዢ ፈቃድ እና GRV' : 'Purchase Approval & GRV', icon: ShoppingBagRoundedIcon },
     { to: '/transactions', label: t('nav.allMovements'), icon: SwapHorizRoundedIcon, end: true },
+    { to: '/purchases', label: isAmharic ? 'የግዢ ፈቃድ እና GRV' : 'Purchase Approval & GRV', icon: ShoppingBagRoundedIcon },
     { to: '/transactions/cash-grv', label: t('nav.cashGrv'), icon: ShoppingBagRoundedIcon },
     { to: '/transactions/credit-grv', label: t('nav.creditGrv'), icon: CreditCardRoundedIcon },
     { to: '/transactions/fresh-bazaar', label: t('nav.freshBazaar'), icon: SpaRoundedIcon },
