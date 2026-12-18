@@ -45,6 +45,27 @@ const canApproveRequest = (user, pr) => {
   return APPROVER_ROLES.includes(user.role) || Boolean(user.capabilities?.approveGoods);
 };
 
+const generateNextRequestNumber = async () => {
+  const existing = await PurchaseRequest.find({}, { requestNumber: 1 }).lean();
+  let maxNum = 0;
+  const used = new Set();
+  for (const doc of existing) {
+    const numStr = String(doc.requestNumber || '').trim().toUpperCase();
+    if (numStr) used.add(numStr);
+    const match = numStr.match(/^PR-(\d+)$/);
+    if (match) {
+      maxNum = Math.max(maxNum, parseInt(match[1], 10));
+    }
+  }
+  let next = maxNum + 1;
+  let candidate = `PR-${String(next).padStart(4, '0')}`;
+  while (used.has(candidate)) {
+    next += 1;
+    candidate = `PR-${String(next).padStart(4, '0')}`;
+  }
+  return candidate;
+};
+
 const getPurchaseRequests = asyncHandler(async (req, res) => {
   const list = await PurchaseRequest.find({})
     .populate('items.material', 'name code unit unitCost currentStock')
@@ -53,6 +74,7 @@ const getPurchaseRequests = asyncHandler(async (req, res) => {
     .populate('assignedApprovers', 'name role')
     .populate('approvedBy', 'name role')
     .populate('linkedPurchase', 'invoiceNumber status totalAmount')
+    .populate('linkedTransactions.transaction', 'voucherNo voucherType status totalAmount date')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -125,21 +147,32 @@ const createPurchaseRequest = asyncHandler(async (req, res) => {
   }
 
   const approverNames = approverDocs.map((a) => a.name).join(' / ');
-  const count = await PurchaseRequest.countDocuments();
-  const requestNumber = `PR-${String(count + 1).padStart(4, '0')}`;
 
-  const pr = await PurchaseRequest.create({
-    requestNumber,
-    items: enrichedItems,
-    requestedBy: req.user._id,
-    requestedByName: req.user.name || 'Storekeeper',
-    assignedApprover: approverDocs[0]._id,
-    assignedApprovers: approverDocs.map((a) => a._id),
-    assignedApproverName: approverNames,
-    neededDate: neededDate ? new Date(neededDate) : new Date(),
-    reason: String(reason || '').trim(),
-    status: 'pending',
-  });
+  let pr = null;
+  let requestNumber = '';
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    requestNumber = await generateNextRequestNumber();
+    try {
+      pr = await PurchaseRequest.create({
+        requestNumber,
+        items: enrichedItems,
+        requestedBy: req.user._id,
+        requestedByName: req.user.name || 'Storekeeper',
+        assignedApprover: approverDocs[0]._id,
+        assignedApprovers: approverDocs.map((a) => a._id),
+        assignedApproverName: approverNames,
+        neededDate: neededDate ? new Date(neededDate) : new Date(),
+        reason: String(reason || '').trim(),
+        status: 'pending',
+      });
+      break;
+    } catch (err) {
+      const isDuplicateKey = err?.code === 11000 && String(err?.message || '').includes('requestNumber');
+      if (!isDuplicateKey || attempt === 4) {
+        throw err;
+      }
+    }
+  }
 
   const itemSummary = enrichedItems
     .map((i) => `${i.materialName} (${i.requestedQty} ${i.unit})`)
@@ -338,9 +371,37 @@ const rejectPurchaseRequest = asyncHandler(async (req, res) => {
 const markConvertedToGRV = asyncHandler(async (req, res) => {
   const pr = await PurchaseRequest.findById(req.params.id);
   if (!pr) return res.status(404).json({ message: 'Purchase request not found.' });
+  if (pr.status !== 'approved' && pr.status !== 'converted') {
+    return res.status(400).json({ message: `Cannot link GRV when request status is "${pr.status}".` });
+  }
 
   pr.status = 'converted';
-  if (req.body.purchaseId) pr.linkedPurchase = req.body.purchaseId;
+  if (req.body.purchaseId) {
+    pr.linkedPurchase = req.body.purchaseId;
+    const hasPurchase = (pr.linkedPurchases || []).some((id) => String(id) === String(req.body.purchaseId));
+    if (!hasPurchase) {
+      pr.linkedPurchases = [...(pr.linkedPurchases || []), req.body.purchaseId];
+    }
+  }
+  if (req.body.transactionId || req.body.voucherNo || req.body.voucherType) {
+    const txnId = req.body.transactionId || null;
+    const alreadyLinked = txnId
+      ? (pr.linkedTransactions || []).some((entry) => String(entry.transaction) === String(txnId))
+      : false;
+    if (!alreadyLinked) {
+      pr.linkedTransactions = [
+        ...(pr.linkedTransactions || []),
+        {
+          transaction: txnId,
+          voucherType: String(req.body.voucherType || '').trim(),
+          voucherNo: String(req.body.voucherNo || '').trim(),
+          recordedAt: new Date(),
+          recordedBy: req.user?._id || null,
+          recordedByName: req.user?.name || '',
+        },
+      ];
+    }
+  }
   await pr.save();
 
   res.json(pr);

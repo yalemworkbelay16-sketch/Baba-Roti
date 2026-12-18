@@ -63,6 +63,7 @@ export default function Purchases() {
   const [prNeededDate, setPrNeededDate] = useState(() => toLocalDateKey(new Date()));
   const [prReason, setPrReason] = useState('');
   const [prSaving, setPrSaving] = useState(false);
+  const [prError, setPrError] = useState('');
   const [convertingPrId, setConvertingPrId] = useState(null);
   const [prSearch, setPrSearch] = useState('');
   const [prStatusFilter, setPrStatusFilter] = useState('all');
@@ -242,16 +243,22 @@ export default function Purchases() {
     setPrApprover2Id('');
     setPrNeededDate(toLocalDateKey(new Date()));
     setPrReason('');
+    setPrError('');
     setPrModalOpen(true);
   };
 
   const handleCreatePR = async (e) => {
     e.preventDefault();
+    setPrError('');
     const valid = prItems.filter(it => it.material && Number(it.requestedQty) > 0);
-    if (valid.length === 0) return alert('Please select at least one material and quantity.');
+    if (valid.length === 0) {
+      setPrError('Please select at least one material and quantity.');
+      return;
+    }
     const assignedApproverIds = [prApproverId, prApprover2Id].filter(Boolean);
     if (assignedApproverIds.length === 0) {
-      return alert('Please assign at least one Approver (Owner / Manager).');
+      setPrError('Please assign at least one Approver (Owner / Manager).');
+      return;
     }
     setPrSaving(true);
     try {
@@ -264,7 +271,7 @@ export default function Purchases() {
       setPrModalOpen(false);
       loadRequests();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to submit purchase request');
+      setPrError(err.response?.data?.message || 'Failed to submit purchase request');
     } finally {
       setPrSaving(false);
     }
@@ -446,7 +453,9 @@ export default function Purchases() {
         .join(', '),
       'Approver': pr.approvedByName || pr.assignedApproverName || 'Owner / Manager',
       'Reason': pr.reason || '—',
-      'Status': statusLabel[pr.status] || pr.status,
+      'Status': pr.status === 'converted' && pr.linkedTransactions?.length > 0
+        ? `GRV Recorded (${pr.linkedTransactions.length})`
+        : (statusLabel[pr.status] || pr.status),
     }));
   }, [filteredRequests]);
 
@@ -627,9 +636,24 @@ export default function Purchases() {
                         </span>
                       )}
                       {pr.status === 'converted' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
-                          <Check size={11} /> GRV Recorded
-                        </span>
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[11px] font-semibold text-blue-800">
+                            <Check size={11} /> GRV Recorded{Array.isArray(pr.linkedTransactions) && pr.linkedTransactions.length > 0 ? ` (${pr.linkedTransactions.length})` : ''}
+                          </span>
+                          {Array.isArray(pr.linkedTransactions) && pr.linkedTransactions.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {pr.linkedTransactions.map((lt, idx) => (
+                                <span
+                                  key={lt._id || lt.transaction?._id || idx}
+                                  className="inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700"
+                                  title={lt.voucherType ? lt.voucherType.replace(/_/g, ' ').toUpperCase() : 'GRV'}
+                                >
+                                  {lt.voucherNo || lt.transaction?.voucherNo || lt.voucherType || 'GRV'}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
@@ -656,7 +680,7 @@ export default function Purchases() {
                           Assigned Only
                         </span>
                       )}
-                      {pr.status === 'approved' && canEdit && (
+                      {(pr.status === 'approved' || pr.status === 'converted') && canEdit && (
                         <div className="inline-flex flex-wrap items-center gap-1">
                           <button
                             type="button"
@@ -1090,6 +1114,11 @@ export default function Purchases() {
       {/* ── New Purchase Request Modal ── */}
       <Modal open={prModalOpen} onClose={() => setPrModalOpen(false)} title="Request Purchase Permission (Pre-GRV)">
         <form onSubmit={handleCreatePR} className="space-y-4 text-xs">
+          {prError && (
+            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-700 font-semibold">
+              {prError}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block font-semibold text-ink-700 mb-1">Assigned Approver 1 *</label>

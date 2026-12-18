@@ -41,6 +41,17 @@ const purchaseRequestSchema = new mongoose.Schema(
     rejectedAt: { type: Date, default: null },
     rejectedReason: { type: String, trim: true, default: '' },
     linkedPurchase: { type: mongoose.Schema.Types.ObjectId, ref: 'Purchase', default: null },
+    linkedPurchases: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Purchase' }],
+    linkedTransactions: [
+      {
+        transaction: { type: mongoose.Schema.Types.ObjectId, ref: 'StockTransaction', default: null },
+        voucherType: { type: String, trim: true, default: '' },
+        voucherNo: { type: String, trim: true, default: '' },
+        recordedAt: { type: Date, default: Date.now },
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+        recordedByName: { type: String, trim: true, default: '' },
+      },
+    ],
   },
   { timestamps: true }
 );

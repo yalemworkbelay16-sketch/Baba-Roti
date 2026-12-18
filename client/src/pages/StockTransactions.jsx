@@ -197,7 +197,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const loadApprovedPRs = useCallback(() => {
     api.get('/purchase-requests')
-      .then(r => setApprovedPRs((Array.isArray(r.data) ? r.data : []).filter(pr => pr.status === 'approved')))
+      .then(r => setApprovedPRs((Array.isArray(r.data) ? r.data : []).filter(pr => pr.status === 'approved' || pr.status === 'converted')))
       .catch(() => setApprovedPRs([]));
   }, []);
 
@@ -416,9 +416,13 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       if (editingTxn) {
         await api.put(`/transactions/${editingTxn._id}`, payload);
       } else {
-        await api.post('/transactions', payload);
+        const createdRes = await api.post('/transactions', payload);
         if (linkedPrId) {
-          await api.post(`/purchase-requests/${linkedPrId}/convert`, {}).catch(() => {});
+          await api.post(`/purchase-requests/${linkedPrId}/convert`, {
+            transactionId: createdRes.data?._id,
+            voucherType: form.voucherType,
+            voucherNo: createdRes.data?.voucherNo,
+          }).catch(() => { });
           setLinkedPrId('');
           loadApprovedPRs();
         }
@@ -919,11 +923,14 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800"
                 >
                   <option value="">-- Optional: Load items from an Approved Purchase Request --</option>
-                  {approvedPRs.map(pr => (
-                    <option key={pr._id} value={pr._id}>
-                      {pr.requestNumber} — {(pr.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}
-                    </option>
-                  ))}
+                  {approvedPRs.map(pr => {
+                    const grvCount = pr.linkedTransactions?.length || (pr.status === 'converted' ? 1 : 0);
+                    return (
+                      <option key={pr._id} value={pr._id}>
+                        {pr.requestNumber} — {(pr.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}{grvCount > 0 ? ` [${grvCount} GRV recorded]` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}
@@ -1227,44 +1234,44 @@ export default function StockTransactions({ defaultVoucher } = {}) {
                   <div><p className="text-xs text-ink-400">Supplier</p><p className="font-medium">{detailTxn.supplier.name}</p></div>
                 )}
               </div>
-            <div className="rounded-lg bg-ink-50 p-3 text-xs space-y-1">
-              {[
-                { label: 'Checked by', who: detailTxn.checkedBy, at: detailTxn.checkedAt },
-                { label: 'Approved by', who: detailTxn.approvedBy, at: detailTxn.approvedAt },
-                { label: 'Posted by', who: detailTxn.postedBy, at: detailTxn.postedAt },
-              ].filter(e => e.who).map((e, i) => (
-                <div key={i} className="flex justify-between">
-                  <span className="text-ink-500">{e.label}</span>
-                  <span className="font-medium">{e.who?.name ?? '—'} {e.at ? `· ${new Date(e.at).toLocaleDateString()}` : ''}</span>
-                </div>
-              ))}
-            </div>
-            <TrailTimeline trail={detailTxn.trail ?? []} />
-
-            {/* Attachments section */}
-            <div>
-              <p className="text-xs font-semibold text-ink-500 flex items-center gap-1.5 mb-2">
-                <Paperclip size={12} /> Attachments
-                {(detailTxn.attachments?.length > 0) && (
-                  <span className="ml-1 inline-flex items-center justify-center h-4 w-4 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
-                    {detailTxn.attachments.length}
-                  </span>
-                )}
-              </p>
-              <AttachmentViewer attachments={detailTxn.attachments || []} />
-            </div>
-            {actionsFor(detailTxn).length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-1 border-t border-ink-100">
-                {actionsFor(detailTxn).map(a => (
-                  <button key={a.action}
-                    onClick={() => { setDetailOpen(false); openApprove(detailTxn, a.action); }}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${ACTION_COLORS[a.action]}`}>
-                    {a.label}
-                  </button>
+              <div className="rounded-lg bg-ink-50 p-3 text-xs space-y-1">
+                {[
+                  { label: 'Checked by', who: detailTxn.checkedBy, at: detailTxn.checkedAt },
+                  { label: 'Approved by', who: detailTxn.approvedBy, at: detailTxn.approvedAt },
+                  { label: 'Posted by', who: detailTxn.postedBy, at: detailTxn.postedAt },
+                ].filter(e => e.who).map((e, i) => (
+                  <div key={i} className="flex justify-between">
+                    <span className="text-ink-500">{e.label}</span>
+                    <span className="font-medium">{e.who?.name ?? '—'} {e.at ? `· ${new Date(e.at).toLocaleDateString()}` : ''}</span>
+                  </div>
                 ))}
               </div>
-            )}
-          </div>
+              <TrailTimeline trail={detailTxn.trail ?? []} />
+
+              {/* Attachments section */}
+              <div>
+                <p className="text-xs font-semibold text-ink-500 flex items-center gap-1.5 mb-2">
+                  <Paperclip size={12} /> Attachments
+                  {(detailTxn.attachments?.length > 0) && (
+                    <span className="ml-1 inline-flex items-center justify-center h-4 w-4 rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold">
+                      {detailTxn.attachments.length}
+                    </span>
+                  )}
+                </p>
+                <AttachmentViewer attachments={detailTxn.attachments || []} />
+              </div>
+              {actionsFor(detailTxn).length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1 border-t border-ink-100">
+                  {actionsFor(detailTxn).map(a => (
+                    <button key={a.action}
+                      onClick={() => { setDetailOpen(false); openApprove(detailTxn, a.action); }}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${ACTION_COLORS[a.action]}`}>
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           );
         })()}
       </Modal>
