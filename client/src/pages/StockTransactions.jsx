@@ -1,9 +1,9 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Plus, Trash2, Search, CircleArrowDown, CircleArrowUp,
   ShoppingBag, CreditCard, Flame, TrendingDown, TrendingUp, Leaf, X, Eye, Paperclip, Pencil,
-  Calendar, Warehouse, ChefHat, Coffee, MapPin,
+  Calendar, Warehouse, ChefHat, Coffee, MapPin, ChevronDown,
 } from 'lucide-react';
 import api from '../api/axios';
 import Button from '../components/ui/Button';
@@ -160,7 +160,9 @@ export default function StockTransactions({ defaultVoucher } = {}) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [approvedPRs, setApprovedPRs] = useState([]);
-  const [linkedPrId, setLinkedPrId] = useState('');
+  const [linkedPrIds, setLinkedPrIds] = useState([]);
+  const [prDropdownOpen, setPrDropdownOpen] = useState(false);
+  const prDropdownRef = useRef(null);
 
   // Workflow approval state
   const [approveOpen, setApproveOpen] = useState(false);
@@ -208,11 +210,61 @@ export default function StockTransactions({ defaultVoucher } = {}) {
     loadApprovedPRs();
   }, [loadApprovedPRs]);
 
+  useEffect(() => {
+    if (!prDropdownOpen) return undefined;
+    const handleOutside = (ev) => {
+      if (prDropdownRef.current && !prDropdownRef.current.contains(ev.target)) {
+        setPrDropdownOpen(false);
+      }
+    };
+    const handleEsc = (ev) => {
+      if (ev.key === 'Escape') setPrDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [prDropdownOpen]);
+
+  const syncFormWithSelectedPRs = useCallback((nextIds) => {
+    setLinkedPrIds(nextIds);
+    const selectedPRs = approvedPRs.filter(p => nextIds.includes(p._id));
+    if (selectedPRs.length === 0) {
+      setForm(f => f ? ({
+        ...f,
+        reference: '',
+        notes: '',
+        items: [emptyItem()],
+      }) : f);
+      return;
+    }
+    const refs = selectedPRs.map(p => p.requestNumber).filter(Boolean).join(', ');
+    const notesText = selectedPRs
+      .map(p => (p.reason ? `PR ${p.requestNumber}: ${p.reason}` : `From ${p.requestNumber}`))
+      .join(' | ');
+    const mergedItems = selectedPRs.flatMap(pr =>
+      (pr.items || []).map(it => ({
+        material: it.material?._id || it.material || '',
+        quantity: it.requestedQty ?? 1,
+        unitCost: it.estimatedUnitCost ?? it.material?.unitCost ?? '',
+      }))
+    );
+    setForm(f => f ? ({
+      ...f,
+      reference: refs || f.reference,
+      notes: notesText,
+      items: mergedItems.length > 0 ? mergedItems : [emptyItem()],
+    }) : f);
+  }, [approvedPRs]);
+
   const applyPurchaseRequestToForm = useCallback((pr, vKey) => {
     if (!pr) return;
     setEditingTxn(null);
     setActiveV(voucherByKey[vKey]);
-    setLinkedPrId(pr._id);
+    setLinkedPrIds([pr._id]);
+    setPrDropdownOpen(false);
     const base = emptyForm(vKey, defaultUserStation);
     setForm({
       ...base,
@@ -338,7 +390,8 @@ export default function StockTransactions({ defaultVoucher } = {}) {
 
   const openForm = key => {
     setEditingTxn(null);
-    setLinkedPrId('');
+    setLinkedPrIds([]);
+    setPrDropdownOpen(false);
     setActiveV(voucherByKey[key]);
     setForm(emptyForm(key, defaultUserStation));
     setError('');
@@ -417,13 +470,18 @@ export default function StockTransactions({ defaultVoucher } = {}) {
         await api.put(`/transactions/${editingTxn._id}`, payload);
       } else {
         const createdRes = await api.post('/transactions', payload);
-        if (linkedPrId) {
-          await api.post(`/purchase-requests/${linkedPrId}/convert`, {
-            transactionId: createdRes.data?._id,
-            voucherType: form.voucherType,
-            voucherNo: createdRes.data?.voucherNo,
-          }).catch(() => { });
-          setLinkedPrId('');
+        if (linkedPrIds.length > 0) {
+          await Promise.all(
+            linkedPrIds.map(prId =>
+              api.post(`/purchase-requests/${prId}/convert`, {
+                transactionId: createdRes.data?._id,
+                voucherType: form.voucherType,
+                voucherNo: createdRes.data?.voucherNo,
+              }).catch(() => { })
+            )
+          );
+          setLinkedPrIds([]);
+          setPrDropdownOpen(false);
           loadApprovedPRs();
         }
       }
@@ -886,7 +944,7 @@ export default function StockTransactions({ defaultVoucher } = {}) {
       {activeV && form && (
         <Modal
           open={modalOpen}
-          onClose={() => { setModalOpen(false); setEditingTxn(null); }}
+          onClose={() => { setModalOpen(false); setEditingTxn(null); setPrDropdownOpen(false); }}
           title={editingTxn ? `Edit ${activeV.fullLabel} (${editingTxn.voucherNo || 'Pending'})` : activeV.fullLabel}
           width="max-w-2xl"
         >
@@ -897,41 +955,125 @@ export default function StockTransactions({ defaultVoucher } = {}) {
             </div>
             {error && <div className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600"><X size={14} />{error}</div>}
             {!editingTxn && ['cash_grv', 'credit_grv', 'fresh_bazaar'].includes(form.voucherType) && approvedPRs.length > 0 && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
+              <div ref={prDropdownRef} className="relative rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
                 <label className="mb-1 block text-xs font-bold text-amber-900">
                   Link Approved Purchase Request (Pre-GRV Approval)
                 </label>
-                <select
-                  value={linkedPrId}
-                  onChange={e => {
-                    const id = e.target.value;
-                    setLinkedPrId(id);
-                    const pr = approvedPRs.find(p => p._id === id);
-                    if (pr) {
-                      setForm(f => ({
-                        ...f,
-                        reference: pr.requestNumber || f.reference,
-                        notes: pr.reason ? `PR ${pr.requestNumber}: ${pr.reason}` : `From ${pr.requestNumber}`,
-                        items: (pr.items || []).map(it => ({
-                          material: it.material?._id || it.material || '',
-                          quantity: it.requestedQty ?? 1,
-                          unitCost: it.estimatedUnitCost ?? it.material?.unitCost ?? '',
-                        })),
-                      }));
-                    }
-                  }}
-                  className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-800"
+                <button
+                  type="button"
+                  onClick={() => setPrDropdownOpen(o => !o)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-left text-xs font-medium text-ink-800 hover:border-amber-400"
                 >
-                  <option value="">-- Optional: Load items from an Approved Purchase Request --</option>
-                  {approvedPRs.map(pr => {
-                    const grvCount = pr.linkedTransactions?.length || (pr.status === 'converted' ? 1 : 0);
-                    return (
-                      <option key={pr._id} value={pr._id}>
-                        {pr.requestNumber} — {(pr.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}{grvCount > 0 ? ` [${grvCount} GRV recorded]` : ''}
-                      </option>
-                    );
-                  })}
-                </select>
+                  <span className="truncate">
+                    {linkedPrIds.length === 0
+                      ? '-- Optional: Select one or more Approved Purchase Requests --'
+                      : linkedPrIds.length === 1
+                        ? (() => {
+                            const p = approvedPRs.find(r => r._id === linkedPrIds[0]);
+                            return p
+                              ? `${p.requestNumber} — ${(p.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}`
+                              : '1 Purchase Request selected';
+                          })()
+                        : `${linkedPrIds.length} PRs selected (${approvedPRs.filter(r => linkedPrIds.includes(r._id)).map(r => r.requestNumber).join(', ')})`}
+                  </span>
+                  <ChevronDown size={14} className={`shrink-0 text-amber-700 transition-transform ${prDropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {prDropdownOpen && (
+                  <div className="absolute left-2.5 right-2.5 top-[calc(100%-4px)] z-30 mt-1 overflow-hidden rounded-lg border border-amber-200 bg-white shadow-lg">
+                    <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50/60 px-2.5 py-1.5 text-[11px]">
+                      <span className="font-semibold text-amber-900">
+                        {linkedPrIds.length} of {approvedPRs.length} selected
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => syncFormWithSelectedPRs(approvedPRs.map(p => p._id))}
+                          className="font-semibold text-blue-600 hover:underline"
+                        >
+                          Select All
+                        </button>
+                        {linkedPrIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => syncFormWithSelectedPRs([])}
+                            className="font-semibold text-red-600 hover:underline"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setPrDropdownOpen(false)}
+                          className="rounded bg-amber-600 px-2 py-0.5 font-semibold text-white hover:bg-amber-700"
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                    <div className="max-h-56 overflow-y-auto divide-y divide-ink-100">
+                      {approvedPRs.map(pr => {
+                        const checked = linkedPrIds.includes(pr._id);
+                        const grvCount = pr.linkedTransactions?.length || (pr.status === 'converted' ? 1 : 0);
+                        return (
+                          <label
+                            key={pr._id}
+                            className={`flex cursor-pointer items-start gap-2.5 px-2.5 py-2 text-xs transition ${
+                              checked ? 'bg-amber-50/80 font-semibold text-ink-900' : 'hover:bg-ink-50 text-ink-800'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                const next = checked
+                                  ? linkedPrIds.filter(id => id !== pr._id)
+                                  : [...linkedPrIds, pr._id];
+                                syncFormWithSelectedPRs(next);
+                              }}
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono font-bold text-ink-900">{pr.requestNumber}</span>
+                                <span className="text-ink-500">—</span>
+                                <span className="truncate">
+                                  {(pr.items || []).map(i => `${i.materialName} (${i.requestedQty} ${i.unit})`).join(', ')}
+                                </span>
+                                {grvCount > 0 && (
+                                  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-800">
+                                    {grvCount} GRV recorded
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {linkedPrIds.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {approvedPRs.filter(p => linkedPrIds.includes(p._id)).map(pr => (
+                      <span
+                        key={pr._id}
+                        className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900"
+                      >
+                        <span className="font-mono">{pr.requestNumber}</span>
+                        <button
+                          type="button"
+                          onClick={() => syncFormWithSelectedPRs(linkedPrIds.filter(id => id !== pr._id))}
+                          className="text-amber-700 hover:text-red-600"
+                          title={`Remove ${pr.requestNumber}`}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
